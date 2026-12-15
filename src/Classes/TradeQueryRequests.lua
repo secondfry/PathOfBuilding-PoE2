@@ -101,12 +101,56 @@ function TradeQueryRequestsClass:SearchWithQuery(realm, league, query, callback,
 	end)
 end
 
+---Runs weight-adjusted searches one after another and merges their items, skipping duplicates.
+---A search without matches is not an error; the first real error is reported, the other searches still run.
+---@param searches { query: string, maxRecursion: integer? }[]
+---@param callback fun(items: table[], found: table<integer, integer|false>, errMsg: string?) found[i] is the
+---number of items search i added, or false when it failed
+---@param params? { onSearch: fun(index: integer)?, callbackQueryId: fun(queryId: string)? } callbackQueryId
+---receives the first search's id
+function TradeQueryRequestsClass:SearchAll(realm, league, searches, callback, params)
+	params = params or {}
+	local items, seenIds, found, firstError = {}, {}, {}, nil
+	local function run(index)
+		local search = searches[index]
+		if not search then
+			return callback(items, found, firstError)
+		end
+		if params.onSearch then
+			params.onSearch(index)
+		end
+		self:SearchWithQueryWeightAdjusted(realm, league, search.query, function(searchItems, errMsg)
+			if errMsg and errMsg ~= "No Matching Results Found" then
+				firstError = firstError or errMsg
+				found[index] = false
+				return run(index + 1)
+			end
+			found[index] = 0
+			for _, item in ipairs(searchItems or {}) do
+				local isNew = item.id == nil or not seenIds[item.id]
+				if isNew then
+					if item.id ~= nil then
+						seenIds[item.id] = true
+					end
+					table.insert(items, item)
+					found[index] = found[index] + 1
+				end
+			end
+			run(index + 1)
+		end, {
+			callbackQueryId = index == 1 and params.callbackQueryId or nil,
+			maxRecursion = search.maxRecursion,
+		})
+	end
+	run(1)
+end
+
 ---Performs search and fetches results, adjusting the query weight and repeating
 ---the search to fetch more items when the search cap (10k items) is reached
 ---@param league string
 ---@param query string
 ---@param callback fun(items: table, errMsg: string, query: string)
----@param params table @ params = { callbackQueryId = fun(queryId:string) }
+---@param params table @ params = { callbackQueryId = fun(queryId:string), maxRecursion = integer? }
 function TradeQueryRequestsClass:SearchWithQueryWeightAdjusted(realm, league, query, callback, params)
 	params = params or {}
 	local previousSearchId = nil
@@ -114,7 +158,7 @@ function TradeQueryRequestsClass:SearchWithQueryWeightAdjusted(realm, league, qu
 	local previousSearchItems = nil
 	-- Limit recursion to prevent potential loops
 	-- Each repeat is a leap of 10k items, normally we shouldn't need more than 1-2 steps anyways
-	local maxRecursion = 5
+	local maxRecursion = params.maxRecursion or 5
 	local currentRecursion = 0
 	-- the query is adjusted as the search repeats, so return the final query
 	local function resultCallback(items, errMsg)

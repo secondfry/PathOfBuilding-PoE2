@@ -12,6 +12,12 @@ local HUBS = { divine = true, chaos = true, exalted = true }
 -- hubs valued against divine, in the order they are resolved
 local HUB_ORDER = { "chaos", "exalted" }
 
+-- Currencies item listings are priced in. Measured 2026-12-15 on HC belts (4910 listings): exalted 72.5%,
+-- divine 10.7%, chaos 10.6%, chance 4.8%, alch 1.1%, regal 0.3% - together every listing.
+M.LISTING_CURRENCIES = { "exalted", "divine", "chaos", "chance", "alch", "regal" }
+-- How far, in units of a currency, a split budget may round up: a 1 divine search is made from 0.9 divine.
+local BUDGET_TOLERANCE = 0.1
+
 ---Maps Currency Exchange base type ids (e.g. Metadata/Items/Currency/CurrencyRerollRare)
 ---to trade site short ids (e.g. "chaos").
 ---@param static table trade2/data/static response
@@ -137,6 +143,51 @@ function M.ComputeRates(markets, shortById)
 		end
 	end
 	return out
+end
+
+-- Whole units for cheap currencies, tenths for expensive ones (divine), allowing BUDGET_TOLERANCE over.
+local function roundBudget(units, exaltedPerUnit)
+	local steps = exaltedPerUnit >= 10 and 10 or 1
+	return math.floor((units + BUDGET_TOLERANCE) * steps + 1e-9) / steps
+end
+
+---Splits an exalted budget into one exact maximum per listing currency, so a trade search can be made
+---per currency instead of relying on the trade site's own (lagging) "Exalted Orb Equivalent" conversion.
+---Currencies of which not even one unit fits the budget are left out.
+---@param rates table<string, number> currency -> divines per unit, for one league
+---@param maxExalted number
+---@return { currency: string, max: number }[]? plan, string? reason when no currency fits
+function M.SplitBudget(rates, maxExalted)
+	if not rates.exalted then
+		return nil, "no exalted rate"
+	end
+	local plan = {}
+	for _, currency in ipairs(M.LISTING_CURRENCIES) do
+		local exaltedPerUnit = rates[currency] and rates[currency] / rates.exalted
+		local max = exaltedPerUnit and roundBudget(maxExalted / exaltedPerUnit, exaltedPerUnit)
+		if max and max >= 1 then
+			table.insert(plan, { currency = currency, max = max })
+		end
+	end
+	if not plan[1] then
+		return nil, "no currency fits the budget"
+	end
+	return plan
+end
+
+---@param entry { currency: string, max: number }
+function M.FormatBudget(entry)
+	local amount = entry.max == math.floor(entry.max) and string.format("%d", entry.max) or string.format("%.1f", entry.max)
+	return amount .. " " .. entry.currency
+end
+
+---@param plan { currency: string, max: number }[]
+function M.FormatPlan(plan)
+	local parts = {}
+	for _, entry in ipairs(plan) do
+		table.insert(parts, M.FormatBudget(entry))
+	end
+	return table.concat(parts, ", ")
 end
 
 return M

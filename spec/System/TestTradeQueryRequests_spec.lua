@@ -192,6 +192,60 @@ Strict-Transport-Security: max-age=63115200; includeSubDomains; preload]]
 		end)
 	end)
 
+	describe("SearchAll", function()
+		local responses, calls
+
+		before_each(function()
+			calls = {}
+			requests.SearchWithQueryWeightAdjusted = function(_, _, _, query, callback, params)
+				table.insert(calls, { query = query, params = params })
+				local response = responses[query]
+				callback(response.items, response.errMsg)
+			end
+		end)
+
+		after_each(function()
+			requests.SearchWithQueryWeightAdjusted = nil -- back to the class method
+		end)
+
+		it("merges items of all searches, dropping duplicates", function()
+			responses = {
+				a = { items = { { id = "1" }, { id = "2" } } },
+				b = { items = { { id = "2" }, { id = "3" } } },
+			}
+			local items, found, errMsg
+			requests:SearchAll("pc", "league", { { query = "a" }, { query = "b" } }, function(...) items, found, errMsg = ... end)
+
+			assert.are.same({ { id = "1" }, { id = "2" }, { id = "3" } }, items)
+			assert.are.same({ 2, 1 }, found)
+			assert.is_nil(errMsg)
+		end)
+
+		it("keeps searching after an error and reports the first one", function()
+			responses = {
+				a = { errMsg = "Rate limited" },
+				b = { errMsg = "No Matching Results Found" },
+				c = { items = { { id = "1" } } },
+			}
+			local items, found, errMsg
+			requests:SearchAll("pc", "league", { { query = "a" }, { query = "b" }, { query = "c" } }, function(...) items, found, errMsg = ... end)
+
+			assert.are.same({ { id = "1" } }, items)
+			assert.are.same({ false, 0, 1 }, found)
+			assert.are.equal("Rate limited", errMsg)
+		end)
+
+		it("passes the recursion limit through and reports only the first search id", function()
+			responses = { a = { items = {} }, b = { items = {} } }
+			local onQueryId = function() end
+			requests:SearchAll("pc", "league", { { query = "a" }, { query = "b", maxRecursion = 2 } }, function() end, { callbackQueryId = onQueryId })
+
+			assert.are.equal(onQueryId, calls[1].params.callbackQueryId)
+			assert.is_nil(calls[2].params.callbackQueryId)
+			assert.are.equal(2, calls[2].params.maxRecursion)
+		end)
+	end)
+
 	describe("SearchWithURL", function()
 		local dkjson = require "dkjson"
 		local tradeHelpers = require "Classes.TradeHelpers"

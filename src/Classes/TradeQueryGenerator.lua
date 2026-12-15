@@ -11,6 +11,7 @@ local s_format = string.format
 local t_insert = table.insert
 local tradeHelpers = LoadModule("Classes/TradeHelpers")
 local utils = LoadModule("Modules/Utils")
+local currencyRates = require("Classes.CurrencyRates")
 
 -- string are an any type while tables require all fields to be matched with type and subType require both to be matched exactly. [1] type, [2] subType, subType is optional and must be nil if not present.
 local tradeCategoryNames = {
@@ -1314,10 +1315,34 @@ Remove: anoints are completely ignored, and removed from items.]]
 	end
 	controls.maxPrice = new("EditControl"):EditControl({ "TOPLEFT", lastItemAnchor, "BOTTOMLEFT" }, { 0, 5, 70, 18 }, nil, nil, "%D")
 	controls.maxPrice.buf = self.lastMaxPrice and tostring(self.lastMaxPrice) or ""
-	controls.maxPriceType = new("DropDownControl"):DropDownControl({ "LEFT", controls.maxPrice, "RIGHT" }, { 5, 0, 150, 18 }, currencyDropdownNames, nil, "The trade site will filter out listings with other currencies,\nif anything other than \"Exalted Orb Equivalent\" is chosen and a maximum is specified.")
+	local maxPriceTooltip = "The trade site will filter out listings with other currencies,\nif anything other than \"Exalted Orb Equivalent\" is chosen and a maximum is specified."
+	if context.pricePlan then
+		maxPriceTooltip = maxPriceTooltip .. "\n\nWith \"Exalted Orb Equivalent\" and a maximum, one search is made per currency\n(exalted, divine, chaos, chance, alch, regal), each with its own exact max\nconverted using Currency Exchange rates. The searches are listed below the price."
+	end
+	controls.maxPriceType = new("DropDownControl"):DropDownControl({ "LEFT", controls.maxPrice, "RIGHT" }, { 5, 0, 150, 18 }, currencyDropdownNames, nil, maxPriceTooltip)
 	controls.maxPriceType.selIndex = self.lastMaxPriceTypeIndex or 1
 	controls.maxPriceLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.maxPrice, "LEFT" }, { -5, 0, 0, 16 }, "^7Max Price:")
 	updateLastAnchor(controls.maxPrice)
+	if context.pricePlan then
+		-- Shows exactly which searches the max price turns into.
+		-- Starts further left than the inputs so the list fits; a spacer keeps the following rows aligned.
+		controls.maxPricePlan = new("LabelControl"):LabelControl({ "TOPLEFT", controls.maxPrice, "BOTTOMLEFT" }, { -150, 4, 0, 14 }, function()
+			if controls.maxPriceType.selIndex ~= 1 then
+				return "^8Single search in " .. currencyTable[controls.maxPriceType.selIndex].name .. " only"
+			end
+			local maxExalted = tonumber(controls.maxPrice.buf)
+			if not maxExalted or maxExalted <= 0 then
+				return "^8No max price: single search, any currency"
+			end
+			local plan, reason = context.pricePlan(maxExalted)
+			if not plan then
+				return "^xFF9922Single search, trade site's conversion (" .. reason .. ")"
+			end
+			return "^7Searches: " .. currencyRates.FormatPlan(plan)
+		end)
+		controls.maxPricePlanSpacer = new("LabelControl"):LabelControl({ "TOPLEFT", controls.maxPrice, "BOTTOMLEFT" }, { 0, 4, 0, 14 }, "")
+		updateLastAnchor(controls.maxPricePlanSpacer, 18)
+	end
 
 	controls.maxLevel = new("EditControl"):EditControl({ "TOPLEFT", lastItemAnchor, "BOTTOMLEFT" }, { 0, 5, 100, 18 }, nil, nil, "%D")
 	controls.maxLevel.buf = self.lastMaxLevel and tostring(self.lastMaxLevel) or ""

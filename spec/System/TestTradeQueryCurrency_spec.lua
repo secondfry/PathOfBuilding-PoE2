@@ -81,6 +81,48 @@ describe("TradeQuery Currency Conversion", function()
 		end)
 	end)
 
+	describe("BuildPriceSearches", function()
+		local dkjson = require("dkjson")
+		local function queryWithPrice(price)
+			return { filters = { trade_filters = { filters = { price = price } } } }
+		end
+		local function priceOf(search)
+			return dkjson.decode(search.query).query.filters.trade_filters.filters.price
+		end
+
+		before_each(function()
+			mock_tradeQuery.pbRealm = "poe2"
+			mock_tradeQuery.pbLeague = "HC"
+		end)
+
+		it("splits an exalted-equivalent max into exact currency searches", function()
+			mock_tradeQuery.currencyExchange:SetRealmRates("poe2", { HC = { divine = 1, exalted = 0.02, chaos = 0.05 } }, os.time())
+
+			local searches, note = mock_tradeQuery:BuildPriceSearches(queryWithPrice({ max = 5 }))
+
+			assert.is_nil(note)
+			assert.are.equal(2, #searches)
+			assert.are.same({ option = "exalted", max = 5 }, priceOf(searches[1]))
+			assert.are.same({ option = "chaos", max = 2 }, priceOf(searches[2]))
+			assert.are.equal("2 chaos", searches[2].label)
+		end)
+
+		it("keeps a single search for an exact currency max", function()
+			local searches, note = mock_tradeQuery:BuildPriceSearches(queryWithPrice({ option = "divine", max = 2 }))
+
+			assert.is_nil(note)
+			assert.are.equal(1, #searches)
+			assert.are.same({ option = "divine", max = 2 }, priceOf(searches[1]))
+		end)
+
+		it("says why it used the trade site's conversion", function()
+			local searches, note = mock_tradeQuery:BuildPriceSearches(queryWithPrice({ max = 5 }))
+
+			assert.are.equal(1, #searches)
+			assert.is_truthy(note:find("not downloaded yet", 1, true))
+		end)
+	end)
+
 	it("sorts rows that fell back again once rates arrive", function()
 		local resorted = {}
 		mock_tradeQuery.pbRealm = "poe2"
