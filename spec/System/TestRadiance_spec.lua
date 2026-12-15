@@ -30,6 +30,11 @@ describe("TestRadiance", function()
 		assertNear(1.44, output.AreaOfEffectMod)
 	end)
 
+	it("ignites with Searing Flame's less hit damage and more magnitude", function()
+		local output = buildRadiance("Searing Flame III 1/0  1\n")
+		assertNear(BASE_FIRE_AVERAGE * 0.6 * IGNITE_PER_SECOND * 2.5, output.IgniteDPS)
+	end)
+
 	it("parses Light Radius applying to Area of Effect at any percentage", function()
 		local mods = modLib.parseMod("Increases and Reductions to Light Radius also apply to Area of Effect at 38% of their value")
 		assert.are.equals("LightRadiusAppliesToAreaOfEffect", mods[1].name)
