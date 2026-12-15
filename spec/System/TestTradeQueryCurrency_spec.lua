@@ -51,6 +51,50 @@ describe("TradeQuery Currency Conversion", function()
 		assert.are.equals(1, mock_tradeQuery.itemIndexTbl[1])
 	end)
 
+	describe("price sort without usable rates", function()
+		before_each(function()
+			mock_tradeQuery.sortModes = { Price = "price" }
+			mock_tradeQuery.pbRealm = "realm"
+			mock_tradeQuery.pbLeague = "league"
+			mock_tradeQuery.resultTbl = { [1] = { { currency = "chaos", amount = 1 }, { currency = "regal", amount = 3 } } }
+		end)
+
+		local function reason()
+			local sorted, errMsg, why = mock_tradeQuery:SortFetchResults(1, "price")
+			assert.is_nil(sorted)
+			assert.are.equal("MissingConversionRates", errMsg)
+			return why
+		end
+
+		it("says when rates have not been downloaded", function()
+			assert.are.equal("not downloaded yet", reason())
+		end)
+
+		it("says when the league has no rates", function()
+			mock_tradeQuery.currencyExchange:SetRealmRates("realm", { other = { chaos = 0.1 } }, os.time())
+			assert.are.equal("no rates for league 'league'", reason())
+		end)
+
+		it("names the currency without a rate", function()
+			mock_tradeQuery.currencyExchange:SetRealmRates("realm", { league = { chaos = 0.1 } }, os.time())
+			assert.are.equal("no rate for 'regal'", reason())
+		end)
+	end)
+
+	it("sorts rows that fell back again once rates arrive", function()
+		local resorted = {}
+		mock_tradeQuery.pbRealm = "poe2"
+		mock_tradeQuery.resultTbl = { [2] = { { currency = "chaos", amount = 1 } } }
+		mock_tradeQuery.cxFallbackRows = { [2] = true }
+		mock_tradeQuery.UpdateControlsWithItems = function(_, rowIdx) table.insert(resorted, rowIdx) end
+		mock_tradeQuery.currencyExchange:SetRealmRates("poe2", { Standard = { chaos = 0.1 } }, os.time())
+
+		mock_tradeQuery:PullCXData()
+
+		assert.are.same({ 2 }, resorted)
+		assert.are.same({}, mock_tradeQuery.cxFallbackRows)
+	end)
+
 
 	describe("PullCXData", function()
 		local dkjson       = require("dkjson")
