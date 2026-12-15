@@ -81,9 +81,17 @@ function CurrencyExchangeClass:SetRealmRates(realm, leagues, timestamp)
 end
 
 ---@return table<string, number>? rates currency -> divines per unit
+---@return string? reason why there are no rates
 function CurrencyExchangeClass:GetLeagueRates(realm, league)
 	local realmRates = self.realms[realm]
-	return realmRates and realmRates.leagues[league]
+	if not realmRates then
+		return nil, "not downloaded yet"
+	end
+	local rates = realmRates.leagues[league]
+	if not rates then
+		return nil, "no rates for league '" .. tostring(league) .. "'"
+	end
+	return rates
 end
 
 ---@return integer? seconds since the realm's rates were downloaded, nil when there are none

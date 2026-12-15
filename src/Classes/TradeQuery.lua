@@ -46,6 +46,8 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	self.pbItemSortSelectionIndex = 1
 	-- values of each currency in div, for each realm and league
 	self.currencyExchange = new("CurrencyExchange"):CurrencyExchange(main.userPath and main.userPath .. "CurrencyExchangeCache.json")
+	-- rows whose price sort fell back to Stat Value because currency rates were missing
+	self.cxFallbackRows = {}
 	self.pbRealm = ""
 	self.pbRealmIndex = 1
 	self.pbLeagueIndex = 1
@@ -120,6 +122,8 @@ function TradeQueryClass:PullCXData()
 	end
 	local realm = self.pbRealm
 	self.currencyExchange:Refresh(realm, function(errMsg)
+		-- cached rates may be usable even when the download failed
+		self:ResortCXFallbackRows()
 		if not errMsg then
 			return
 		end
@@ -129,6 +133,17 @@ function TradeQueryClass:PullCXData()
 		end
 		self:SetNotice(self.controls.pbNotice, errMsg)
 	end)
+end
+
+-- A search can finish before the rates arrive; rows that fell back to Stat Value are sorted again.
+function TradeQueryClass:ResortCXFallbackRows()
+	local rows = self.cxFallbackRows
+	self.cxFallbackRows = {}
+	for rowIdx in pairs(rows) do
+		if self.resultTbl[rowIdx] then
+			self:UpdateControlsWithItems(rowIdx)
+		end
+	end
 end
 
 local function initStatSortSelectionList(list)
@@ -849,9 +864,13 @@ function TradeQueryClass:ResetResultRow(rowIdx)
 end
 function TradeQueryClass:UpdateControlsWithItems(row_idx)
 	local sortMode = self.itemSortSelectionList[self.pbItemSortSelectionIndex]
-	local sortedItems, errMsg = self:SortFetchResults(row_idx, sortMode)
+	local sortedItems, errMsg, reason = self:SortFetchResults(row_idx, sortMode)
+	self.cxFallbackRows[row_idx] = nil
 	if errMsg == "MissingConversionRates" then
-		self:SetNotice(self.controls.pbNotice, "^4Currency rates unavailable. Falling back to Stat Value sort.")
+		-- sorted again by price once rates arrive, see ResortCXFallbackRows
+		self.cxFallbackRows[row_idx] = true
+		local because = reason and " (" .. reason .. ")" or ""
+		self:SetNotice(self.controls.pbNotice, "^4Currency rates unavailable" .. because .. ". Falling back to Stat Value sort.")
 		sortedItems, errMsg = self:SortFetchResults(row_idx, self.sortModes.StatValue)
 	elseif errMsg then
 		self:SetNotice(self.controls.pbNotice, "Error: " .. errMsg)
@@ -901,18 +920,24 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		end
 		return sum
 	end
-	--- @return table<integer, number>?
+	--- @return table<integer, number>? divPrices
+	--- @return string? reason why prices could not be compared
 	local function getPriceTable()
+		local rates, reason = self.currencyExchange:GetLeagueRates(self.pbRealm, self.pbLeague)
+		if not rates then
+			return nil, reason
+		end
 		--- @type table<integer, number>
 		local divPrices = {}
 		for idx, item in ipairs(self.resultTbl[row_idx]) do
-			if item.currency and item.amount then
-				local divs = self:ConvertCurrencyToDivs(item.currency, item.amount)
-				if not divs then
-					return nil
-				end
-				divPrices[idx] = divs
-			else return nil end
+			if not (item.currency and item.amount) then
+				return nil, "listing without a price"
+			end
+			local divs = self:ConvertCurrencyToDivs(item.currency, item.amount)
+			if not divs then
+				return nil, "no rate for '" .. tostring(item.currency) .. "'"
+			end
+			divPrices[idx] = divs
 		end
 		return divPrices
 	end
@@ -928,9 +953,9 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		end
 		table.sort(newTbl, function(a,b) return a.outputAttr > b.outputAttr end)
 	elseif mode == self.sortModes.StatValuePrice then
-		local priceTable = getPriceTable()
+		local priceTable, reason = getPriceTable()
 		if priceTable == nil then
-			return nil, "MissingConversionRates"
+			return nil, "MissingConversionRates", reason
 		end
 		for result_index = 1, #self.resultTbl[row_idx] do
 			-- generally, because we are filtering our results to only the top
@@ -950,9 +975,9 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		end
 		table.sort(newTbl, function(a,b) return a.outputAttr > b.outputAttr end)
 	elseif mode == self.sortModes.Price then
-		local priceTable = getPriceTable()
+		local priceTable, reason = getPriceTable()
 		if priceTable == nil then
-			return nil, "MissingConversionRates"
+			return nil, "MissingConversionRates", reason
 		end
 		for result_index, price in pairs(priceTable) do
 			t_insert(newTbl, { outputAttr = price, index = result_index })
