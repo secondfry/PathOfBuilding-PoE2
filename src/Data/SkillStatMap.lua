@@ -145,6 +145,10 @@ return function(mod, flag, skill)
 ["base_skill_show_average_damage_instead_of_dps"] = {
 	skill("showAverage", true),
 },
+["additive_modifiers_to_light_radius_also_apply_to_area_of_effect"] = {
+	mod("LightRadiusAppliesToAreaOfEffect", "BASE", nil),
+	value = 100,
+},
 ["skill_requires_X_ultimate_charge"] = {
 	skill("showAverage", true),
 },

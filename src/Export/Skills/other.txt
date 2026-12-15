@@ -2299,7 +2299,8 @@ statMap = {
 
 #skill RadiancePlayer
 #set RadiancePlayer
-#flags auto
+#flags auto fakeHit
+#baseMod mod("EnemyIgniteChance", "BASE", 100)
 #mods
 #skillEnd
 

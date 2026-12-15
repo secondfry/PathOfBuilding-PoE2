@@ -33249,6 +33249,10 @@ skills["RadiancePlayer"] = {
 			statDescriptionScope = "radiance",
 			baseFlags = {
 				area = true, -- is_area_damage stat
+				fakeHit = true,
+			},
+			baseMods = {
+				mod("EnemyIgniteChance", "BASE", 100),
 			},
 			constantStats = {
 				{ "skill_desired_amount_override", 1 },
