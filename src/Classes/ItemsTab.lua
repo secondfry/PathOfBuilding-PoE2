@@ -1334,6 +1334,7 @@ function ItemsTabClass:Load(xml, dbFileName)
 						-- update information which can be out of data or missing in the xml
 						statSort.label = statEntry.label
 						statSort.transform = statEntry.transform
+						statSort.changeScale = statEntry.changeScale
 						t_insert(self.tradeQuery.statSortSelectionList, statSort)
 						break
 					end

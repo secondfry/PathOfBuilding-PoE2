@@ -669,6 +669,7 @@ function TradeQueryClass:SetStatWeights(previousSelectionList)
 					label = stat.label,
 					stat = stat.stat,
 					transform = stat.transform,
+					changeScale = stat.changeScale,
 					weightMult = 0,
 				}
 			})
@@ -820,36 +821,10 @@ function TradeQueryClass:ReduceOutput(output)
 	return smallOutput
 end
 
-local function getTradeStatValue(output, statTable, useFullDpsFallback)
-	if useFullDpsFallback then
-		return data.powerStatList.GetFromOutput(output, { stat = "TotalDPS" }, true) +
-			data.powerStatList.GetFromOutput(output, { stat = "TotalDotDPS" }, true) +
-			data.powerStatList.GetFromOutput(output, { stat = "CombinedDPS" }, true)
-	end
-	return data.powerStatList.GetFromOutput(output, statTable, true)
-end
-
-local function getTradeStatRatio(baseOutput, newOutput, statTable)
-	local useFullDpsFallback = statTable.stat == "FullDPS" and not (baseOutput.FullDPS and newOutput.FullDPS)
-	local baseStat = getTradeStatValue(baseOutput, statTable, useFullDpsFallback)
-	local newStat = getTradeStatValue(newOutput, statTable, useFullDpsFallback)
-	if baseStat == math.huge then
-		return newStat == math.huge and 1 or 0
-	elseif newStat == math.huge then
-		return data.misc.maxStatIncrease
-	elseif baseStat == 0 then
-		if newStat == 0 then
-			return 1
-		end
-		return newStat > 0 and data.misc.maxStatIncrease or 0
-	end
-	return m_min(newStat / ((baseStat ~= 0) and baseStat or 1), data.misc.maxStatIncrease)
-end
-
 function TradeQueryClass:ComputeStatDetails(baseOutput, newOutput)
 	local details = {}
 	for _, statTable in ipairs(self.statSortSelectionList) do
-		local statRatio = getTradeStatRatio(baseOutput, newOutput, statTable)
+		local statRatio = data.powerStatList.GetChangeRatio(baseOutput, newOutput, statTable)
 		local percentChange = (statRatio - 1) * 100
 		if statTable.transform then
 			percentChange = (statTable.transform(statRatio) - statTable.transform(1)) * 100

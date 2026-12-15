@@ -24,7 +24,7 @@ describe("TradeQueryGenerator", function()
 			assert.are.equal(result, 0)
 		end)
 
-		-- Pass: Returns capped value (100), preventing division issues
+		-- Pass: Returns the max stat increase, as result scoring does, preventing division issues
 		-- Fail: Returns inf/NaN, indicating unhandled zero base, leading to invalid comparisons in low-output builds
 		it("handles zero base", function()
 			local baseOutput = { TotalDPS = 0 }
@@ -32,7 +32,7 @@ describe("TradeQueryGenerator", function()
 			local statWeights = { { stat = "TotalDPS", weightMult = 1 } }
 			data.misc.maxStatIncrease = 1000
 			local result = mock_queryGen.WeightedRatioOutputs(baseOutput, newOutput, statWeights)
-			assert.are.equal(result, 100)
+			assert.are.equal(result, 1000)
 		end)
 
 		it("uses minion output for non-FullDPS stats when minion output is desired", function()
