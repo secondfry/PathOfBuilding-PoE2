@@ -45,7 +45,7 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	self.slotTables = { }
 	self.pbItemSortSelectionIndex = 1
 	-- values of each currency in div, for each realm and league
-	self.currencyExchange = new("CurrencyExchange"):CurrencyExchange()
+	self.currencyExchange = new("CurrencyExchange"):CurrencyExchange(main.userPath and main.userPath .. "CurrencyExchangeCache.json")
 	self.pbRealm = ""
 	self.pbRealmIndex = 1
 	self.pbLeagueIndex = 1
@@ -118,10 +118,16 @@ function TradeQueryClass:PullCXData()
 	if self.pbRealm == "" then
 		return
 	end
-	self.currencyExchange:Refresh(self.pbRealm, function(errMsg)
-		if errMsg then
-			self:SetNotice(self.controls.pbNotice, errMsg)
+	local realm = self.pbRealm
+	self.currencyExchange:Refresh(realm, function(errMsg)
+		if not errMsg then
+			return
 		end
+		local ageSeconds = self.currencyExchange:GetAgeSeconds(realm)
+		if ageSeconds then
+			errMsg = s_format("%s (using cached rates from %.1fh ago)", errMsg, ageSeconds / 3600)
+		end
+		self:SetNotice(self.controls.pbNotice, errMsg)
 	end)
 end
 

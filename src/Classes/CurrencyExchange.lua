@@ -12,14 +12,66 @@ local SNAPSHOT_URL = "https://web.poecdn.com/api/currency-exchange"
 local HOUR_SECONDS = 60 * 60
 -- The exchange publishes hourly snapshots, so refetching sooner returns the same data.
 local REFRESH_SECONDS = 61 * 60
+-- Bump when the rate computation changes, so rates cached by older versions are discarded.
+local CACHE_VERSION = 1
 
 ---@class CurrencyExchange
 local CurrencyExchangeClass = newClass("CurrencyExchange")
 
-function CurrencyExchangeClass:CurrencyExchange()
+---@param cachePath string? file the rates are kept in across restarts; nil keeps them in memory only
+function CurrencyExchangeClass:CurrencyExchange(cachePath)
+	self.cachePath = cachePath
 	-- realms[realm] = { timestamp = <os.time of download>, leagues = { [league] = { [currency] = divines } } }
 	self.realms = {}
 	return self
+end
+
+local function readJsonFile(path)
+	local file = io.open(path, "r")
+	if not file then
+		return nil
+	end
+	local data = dkjson.decode(file:read("*a"))
+	file:close()
+	return type(data) == "table" and data or nil
+end
+
+-- Replaces the file in one step, so a crash mid-write cannot leave a truncated cache behind.
+local function writeFileAtomically(path, text)
+	local tmpPath = path .. ".tmp"
+	local file = io.open(tmpPath, "w")
+	if not file then
+		return false
+	end
+	file:write(text)
+	file:close()
+	os.remove(path)
+	return os.rename(tmpPath, path)
+end
+
+-- Rates from the cache file are used right away; stale ones stay usable until a download succeeds.
+function CurrencyExchangeClass:LoadCache(realm)
+	if self.realms[realm] or not self.cachePath then
+		return
+	end
+	local cached = readJsonFile(self.cachePath)
+	local record = cached and cached[realm]
+	if type(record) ~= "table" or record.version ~= CACHE_VERSION or type(record.timestamp) ~= "number" then
+		return
+	end
+	self:SetRealmRates(realm, record.leagues or {}, record.timestamp)
+end
+
+function CurrencyExchangeClass:SaveCache(realm)
+	if not self.cachePath then
+		return
+	end
+	local cached = readJsonFile(self.cachePath) or {}
+	local realmRates = self.realms[realm]
+	cached[realm] = { version = CACHE_VERSION, timestamp = realmRates.timestamp, leagues = realmRates.leagues }
+	if not writeFileAtomically(self.cachePath, dkjson.encode(cached)) then
+		ConPrintf("Currency exchange: could not write %s", self.cachePath)
+	end
 end
 
 ---@param leagues table<string, table<string, number>> rates[league][currency] = divines per unit
@@ -34,9 +86,15 @@ function CurrencyExchangeClass:GetLeagueRates(realm, league)
 	return realmRates and realmRates.leagues[league]
 end
 
-function CurrencyExchangeClass:IsFresh(realm, now)
+---@return integer? seconds since the realm's rates were downloaded, nil when there are none
+function CurrencyExchangeClass:GetAgeSeconds(realm, now)
 	local realmRates = self.realms[realm]
-	return realmRates ~= nil and now - realmRates.timestamp < REFRESH_SECONDS
+	return realmRates and (now or os.time()) - realmRates.timestamp
+end
+
+function CurrencyExchangeClass:IsFresh(realm, now)
+	local age = self:GetAgeSeconds(realm, now)
+	return age ~= nil and age < REFRESH_SECONDS
 end
 
 -- URL of the last complete hourly snapshot
@@ -52,6 +110,7 @@ end
 ---@param onDone fun(errMsg: string?) called once, when finished
 function CurrencyExchangeClass:Refresh(realm, onDone)
 	local now = os.time()
+	self:LoadCache(realm)
 	if self:IsFresh(realm, now) then
 		return onDone()
 	end
@@ -84,6 +143,7 @@ function CurrencyExchangeClass:Refresh(realm, onDone)
 				return onDone("Failed to process CX response")
 			end
 			self:SetRealmRates(realm, leagues, now)
+			self:SaveCache(realm)
 			onDone()
 		end)
 	end)
