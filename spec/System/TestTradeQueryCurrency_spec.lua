@@ -3,6 +3,8 @@ describe("TradeQuery Currency Conversion", function()
 
 	before_each(function()
 		mock_tradeQuery = new("TradeQuery"):TradeQuery({ itemsTab = {} })
+		-- keep rates in memory so tests neither read nor write the user's cache file
+		mock_tradeQuery.currencyExchange = new("CurrencyExchange"):CurrencyExchange()
 	end)
 
 	describe("ConvertCurrencyToDivs", function()
