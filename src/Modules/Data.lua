@@ -129,6 +129,8 @@ end
 ---@field reverseSort? boolean
 ---@field itemField string?
 ---@field requiresEHP? boolean Whether this stat requires effective health and maximum hit estimations
+---@field changeScale? number Compare by absolute change instead of ratio: a change of this size counts as +100%. For stats whose
+---natural target is 0 (e.g. missing resistance), where a ratio against 0 says nothing.
 
 ---@type PowerStat[]
 data.powerStatList = {
@@ -165,6 +167,8 @@ data.powerStatList = {
 	{ stat="MeleeAvoidChance", label="Melee avoid chance" },
 	{ stat="SpellAvoidChance", label="Spell avoid chance" },
 	{ stat="ProjectileAvoidChance", label="Projectile avoid chance" },
+	{ stat="MissingElementalResist", label="Missing Elemental Res", transform=function(value) return -value end, changeScale=100 },
+	{ stat="MissingChaosResist", label="Missing Chaos Res", transform=function(value) return -value end, changeScale=100 },
 	{ stat="TotalEHP", label="Effective Hit Pool", requiresEHP=true },
 	{ stat="SecondMinimalMaximumHitTaken", label="Eff. Maximum Hit Taken", requiresEHP=true },
 	{ stat="PhysicalMaximumHitTaken", label="Physical Max Hit", requiresEHP=true },
@@ -221,6 +225,43 @@ function data.powerStatList.GetFromOutput(output, statTable, skipTransform)
 		return statTable.transform(getEntry())
 	end
 	return getEntry()
+end
+
+local function getComparedValue(output, statTable, useFullDpsFallback)
+	if useFullDpsFallback then
+		return data.powerStatList.GetFromOutput(output, { stat = "TotalDPS" }, true) +
+			data.powerStatList.GetFromOutput(output, { stat = "TotalDotDPS" }, true) +
+			data.powerStatList.GetFromOutput(output, { stat = "CombinedDPS" }, true)
+	end
+	return data.powerStatList.GetFromOutput(output, statTable, true)
+end
+
+---How a stat changed between two calc outputs, as a ratio where 1 is unchanged and 2 is +100%, at most
+---data.misc.maxStatIncrease. The stat's transform is not applied.
+---@param statTable PowerStat
+---@return number
+function data.powerStatList.GetChangeRatio(baseOutput, newOutput, statTable)
+	-- builds without Full DPS compare player and minion DPS instead
+	local useFullDpsFallback = statTable.stat == "FullDPS" and not (baseOutput.FullDPS and newOutput.FullDPS)
+	local baseValue = getComparedValue(baseOutput, statTable, useFullDpsFallback)
+	local newValue = getComparedValue(newOutput, statTable, useFullDpsFallback)
+	local ratio
+	if statTable.changeScale then
+		ratio = 1 + (newValue - baseValue) / statTable.changeScale
+	elseif baseValue == math.huge then
+		return newValue == math.huge and 1 or 0
+	elseif newValue == math.huge then
+		return data.misc.maxStatIncrease
+	elseif baseValue == 0 then
+		if newValue == 0 then
+			return 1
+		end
+		return newValue > 0 and data.misc.maxStatIncrease or 0
+	else
+		-- against the size of the old value, so a negative stat that improves still scores above 1
+		ratio = 1 + (newValue - baseValue) / math.abs(baseValue)
+	end
+	return math.min(ratio, data.misc.maxStatIncrease)
 end
 -- these stats don't exist on minions or generally don't exist on both player and minion
 local minionNonApplicableStats = {

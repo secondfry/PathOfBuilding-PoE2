@@ -1919,6 +1919,7 @@ function TreeTabClass:FindTimelessJewel()
 				label = "Sort by " .. stat.label,
 				stat = stat.stat,
 				transform = stat.transform,
+				changeScale = stat.changeScale,
 			})
 		end
 	end

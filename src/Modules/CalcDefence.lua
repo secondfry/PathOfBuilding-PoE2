@@ -927,6 +927,8 @@ function calcs.defence(env, actor)
 		end
 	end
 
+	-- how far the elemental resistances are from their caps altogether, a target for gearing
+	output.MissingElementalResist = 0
 	for _, elem in ipairs(resistTypeList) do
 		local min, max, total, dotTotal, totemTotal, totemMax
 		min = data.misc.ResistFloor
@@ -970,6 +972,9 @@ function calcs.defence(env, actor)
 		output[elem.."ResistOverCap"] = m_max(0, total - max)
 		output[elem.."ResistOver75"] = m_max(0, final - 75)
 		output["Missing"..elem.."Resist"] = m_max(0, max - final)
+		if isElemental[elem] then
+			output.MissingElementalResist = output.MissingElementalResist + output["Missing"..elem.."Resist"]
+		end
 		output[elem.."ResistOverTime"] = dotFinal
 		output["Totem"..elem.."Resist"] = totemFinal
 		output["Totem"..elem.."ResistTotal"] = totemTotal
