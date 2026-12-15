@@ -153,12 +153,18 @@ Covert Hood
 Radiant Grief
 Lace Hood
 Variant: Pre 0.5.0
+Variant: Pre 1.0.0
 Variant: Current
+Implicits: 1
+{variant:3}Grants Skill: Level (1-20) Radiance
 (80-100)% increased Evasion Rating
-+(25-35)% to Fire Resistance
+{variant:3}+(30-50) to maximum Life
+{variant:1,2}+(15-25)% to Fire Resistance
+{variant:3}+(25-35)% to Fire Resistance
 30% increased Light Radius
 {variant:1}Enemies in your Presence are Ignited as though dealt 100 Base Fire Damage
 {variant:2}Enemies in your Presence are Ignited as though dealt 200 Base Fire Damage
+{variant:3}Increases and Reductions to Light Radius also apply to Ignite Magnitude
 ]],[[
 Starkonja's Head
 Leatherbound Hood

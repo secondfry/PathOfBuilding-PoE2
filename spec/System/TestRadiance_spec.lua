@@ -30,6 +30,11 @@ describe("TestRadiance", function()
 		assertNear(1.44, output.AreaOfEffectMod)
 	end)
 
+	it("scales Ignite Magnitude by Light Radius with Radiant Grief", function()
+		local output = buildRadiance(nil, "45% increased Light Radius\nIncreases and Reductions to Light Radius also apply to Ignite Magnitude")
+		assertNear(BASE_FIRE_AVERAGE * IGNITE_PER_SECOND * 1.45, output.IgniteDPS)
+	end)
+
 	it("ignites with Searing Flame's less hit damage and more magnitude", function()
 		local output = buildRadiance("Searing Flame III 1/0  1\n")
 		assertNear(BASE_FIRE_AVERAGE * 0.6 * IGNITE_PER_SECOND * 2.5, output.IgniteDPS)

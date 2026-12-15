@@ -3733,6 +3733,7 @@ local specialModList = {
 	["increases and reductions to light radius also apply to area of effect"] = { mod("LightRadiusAppliesToAreaOfEffect", "BASE", 100) },
 	["increases and reductions to light radius also apply to area of effect at (%d+)%% of their value"] = function(num) return { mod("LightRadiusAppliesToAreaOfEffect", "BASE", num) } end,
 	["increases and reductions to light radius also apply to damage"] = { mod("LightRadiusAppliesToDamage", "BASE", 100) },
+	["increases and reductions to light radius also apply to ignite magnitude"] = { mod("LightRadiusAppliesToIgniteMagnitude", "BASE", 100) },
 	["increases and reductions to cast speed also apply to trap throwing speed"] = { flag("CastSpeedAppliesToTrapThrowingSpeed") },
 	["increases and reductions to armour also apply to energy shield recharge rate at (%d+)%% of their value"] = function(num) return { flag("ArmourAppliesToEnergyShieldRecharge"), mod("ImprovedArmourAppliesToEnergyShieldRecharge", "MAX", num) } end,
 	["increases and reductions to projectile speed also apply to damage with bows"] = { flag("ProjectileSpeedAppliesToBowDamage") },

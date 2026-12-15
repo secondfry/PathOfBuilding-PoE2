@@ -1225,12 +1225,13 @@ function calcs.offence(env, actor, activeSkill)
 		{ name = "LightRadiusAppliesToAccuracy", target = "Accuracy" }, -- Corona Solaris
 		{ name = "LightRadiusAppliesToAreaOfEffect", target = "AreaOfEffect" }, -- Wreath of Phrecia, Radiance
 		{ name = "LightRadiusAppliesToDamage", target = "Damage" }, -- Wreath of Phrecia
+		{ name = "LightRadiusAppliesToIgniteMagnitude", target = "AilmentMagnitude", keywordFlags = KeywordFlag.Ignite }, -- Radiant Grief
 	}) do
 		local percent = skillModList:Sum("BASE", nil, conversion.name)
 		if percent ~= 0 then
 			for _, value in ipairs(skillModList:Tabulate("INC", { }, "LightRadius")) do
 				local mod = value.mod
-				skillModList:NewMod(conversion.target, "INC", m_floor(mod.value * percent / 100), mod.source, mod.flags, mod.keywordFlags, unpack(mod))
+				skillModList:NewMod(conversion.target, "INC", m_floor(mod.value * percent / 100), mod.source, mod.flags, bor(mod.keywordFlags, conversion.keywordFlags or 0), unpack(mod))
 			end
 		end
 	end
