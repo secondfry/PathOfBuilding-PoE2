@@ -81,6 +81,67 @@ describe("TradeQuery Currency Conversion", function()
 		end)
 	end)
 
+	describe("items already in the build", function()
+		local owned = { owned = true, itemId = 7, item_string = "owned" }
+		local paid = { currency = "divine", amount = 1, item_string = "paid" }
+
+		local function sortByStatValuePrice(weights)
+			mock_tradeQuery.sortModes = { StatValuePrice = "svp" }
+			mock_tradeQuery.pbRealm = "poe2"
+			mock_tradeQuery.pbLeague = "Standard"
+			mock_tradeQuery.currencyExchange:SetRealmRates("poe2", { Standard = { divine = 1 } }, os.time())
+			mock_tradeQuery.itemsTab = { build = { calcsTab = { GetMiscCalculator = function() end } } }
+			mock_tradeQuery.GetResultEvaluation = function(_, _, index) return { { weight = weights[index] } } end
+			local sorted = mock_tradeQuery:SortFetchResults(1, "svp")
+			return mock_tradeQuery.resultTbl[1][sorted[1].index]
+		end
+
+		it("ranks a free item by its stats rather than as infinitely cheap", function()
+			mock_tradeQuery.resultTbl = { [1] = { owned, paid } }
+
+			assert.are.equal(paid, sortByStatValuePrice({ 1, 2 }))
+		end)
+
+		it("prefers the free item when the scores are equal", function()
+			mock_tradeQuery.resultTbl = { [1] = { paid, owned } }
+
+			assert.are.equal(owned, sortByStatValuePrice({ 2, 2 }))
+		end)
+
+		it("leaves free items out of the total price", function()
+			assert.is_nil(mock_tradeQuery:GetResultPrice(owned))
+			assert.are.same({ currency = "divine", amount = 1 }, mock_tradeQuery:GetResultPrice(paid))
+		end)
+
+		it("adds unequipped build items that fit the slot to the results", function()
+			local buildItem = { id = 7, BuildRaw = function() return "owned" end }
+			mock_tradeQuery.itemsTab = { GetUnequippedItems = function() return { buildItem } end }
+			mock_tradeQuery.FilterToSafeItems = function(_, items) return items end
+			mock_tradeQuery.UpdateControlsWithItems = function() end
+			mock_tradeQuery.controls.pbNotice = { label = "" }
+			local preparedCount
+
+			mock_tradeQuery:ShowRowResults(1, { paid }, "Belt", function(items) preparedCount = #items return items end)
+
+			-- owned items are used as they are, only trade items are prepared
+			assert.are.equal(1, preparedCount)
+			assert.are.equal(2, #mock_tradeQuery.resultTbl[1])
+			assert.are.same({ owned = true, itemId = 7, id = "build:7", item_string = "owned" }, mock_tradeQuery.resultTbl[1][2])
+			assert.is_truthy(mock_tradeQuery.controls.pbNotice.label:find("1 item from your build", 1, true))
+		end)
+
+		it("finds the items not equipped in the active set", function()
+			local itemsTab = new("ItemsTab")
+			local fake = {
+				orderedSlots = { { selItemId = 1 }, { selItemId = 0 }, {} },
+				itemOrderList = { 1, 2 },
+				items = { [1] = { id = 1 }, [2] = { id = 2 } },
+			}
+
+			assert.are.same({ { id = 2 } }, itemsTab.GetUnequippedItems(fake))
+		end)
+	end)
+
 	describe("BuildPriceSearches", function()
 		local dkjson = require("dkjson")
 		local function queryWithPrice(price)
