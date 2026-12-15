@@ -13,6 +13,41 @@ describe("TradeQueryGenerator", function()
 		end)
 	end)
 
+	describe("AddOptionFilters", function()
+		local function filtersFor(options)
+			local queryTable = { filters = { type_filters = { filters = {} } } }
+			local complexity = mock_queryGen.AddOptionFilters(queryTable, options)
+			return queryTable.filters, complexity
+		end
+
+		it("limits the item level next to the mirrored filter", function()
+			local filters, complexity = filtersFor({ maxItemLevel = 75 })
+
+			assert.are.same({ mirrored = false, ilvl = { max = 75 } }, filters.misc_filters.filters)
+			assert.are.equal(6, complexity)
+		end)
+
+		it("keeps the required level separate from the item level", function()
+			local filters = filtersFor({ includeMirrored = true, maxLevel = 60, maxItemLevel = 80 })
+
+			assert.are.same({ lvl = { max = 60 } }, filters.req_filters.filters)
+			assert.are.same({ ilvl = { max = 80 } }, filters.misc_filters.filters)
+		end)
+
+		it("adds an account filter without a max price", function()
+			local filters = filtersFor({ includeMirrored = true, account = "someone" })
+
+			assert.are.same({ account = { input = "someone" } }, filters.trade_filters.filters)
+		end)
+
+		it("adds nothing for empty options", function()
+			local filters, complexity = filtersFor({ includeMirrored = true, maxItemLevel = 0 })
+
+			assert.are.same({ type_filters = { filters = {} } }, filters)
+			assert.are.equal(0, complexity)
+		end)
+	end)
+
 	describe("WeightedRatioOutputs", function()
 		-- Pass: Returns 0, avoiding math errors
 		-- Fail: Returns NaN/inf or crashes, indicating unhandled infinite values, causing evaluation failures in infinite-scaling builds
