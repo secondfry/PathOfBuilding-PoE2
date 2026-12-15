@@ -137,6 +137,7 @@ function TradeQueryGeneratorClass:TradeQueryGenerator(queryTab)
 	self.lastMaxPrice = nil
 	self.lastMaxPriceTypeIndex = nil
 	self.lastMaxLevel = nil
+	self.lastMaxItemLevel = nil
 	return self
 end
 
@@ -188,6 +189,37 @@ function TradeQueryGeneratorClass.WeightedRatioOutputs(baseOutput, newOutput, st
 	return meanStatDiff
 end
 
+
+---Adds the Query Options filters (mirrored, item and requirement level, price, account, sockets) to a trade query.
+---@return integer complexity the filters use up from the search's budget
+function TradeQueryGeneratorClass.AddOptionFilters(queryTable, options)
+	local complexity = 0
+	-- Filters share groups (e.g. mirrored and item level are both misc_filters), so add to a group instead of replacing it.
+	local function addFilter(group, name, value)
+		complexity = complexity + 3
+		queryTable.filters[group] = queryTable.filters[group] or { disabled = false, filters = {} }
+		queryTable.filters[group].filters[name] = value
+	end
+	if not options.includeMirrored then
+		addFilter("misc_filters", "mirrored", false)
+	end
+	if options.maxItemLevel and options.maxItemLevel > 0 then
+		addFilter("misc_filters", "ilvl", { max = options.maxItemLevel })
+	end
+	if options.maxPrice and options.maxPrice > 0 then
+		addFilter("trade_filters", "price", { option = options.maxPriceType, max = options.maxPrice })
+	end
+	if options.account then
+		addFilter("trade_filters", "account", { input = options.account })
+	end
+	if options.maxLevel and options.maxLevel > 0 then
+		addFilter("req_filters", "lvl", { max = options.maxLevel })
+	end
+	if options.sockets and options.sockets > 0 then
+		addFilter("equipment_filters", "rune_sockets", { min = options.sockets })
+	end
+	return complexity
+end
 
 function TradeQueryGeneratorClass:ProcessMod(mod, itemCategoriesMask, itemCategoriesOverride)
 -- processes mods from the data exports to a format that is more useful for
@@ -810,6 +842,9 @@ function TradeQueryGeneratorClass:StartQuery(slot, options)
 	if self.lastMaxLevel then
 		options.maxLevel = self.lastMaxLevel
 	end
+	if self.lastMaxItemLevel then
+		options.maxItemLevel = self.lastMaxItemLevel
+	end
 
 	-- Figure out what type of item we're searching for
 	local existingItem = slot and self.itemsTab.items[slot.selItemId]
@@ -1109,56 +1144,7 @@ function TradeQueryGeneratorClass:FinishQuery()
 		complexityBudget = complexityBudget - 4
 		t_insert(notGroup.filters, { id = entry.tradeId, value = { min = entry.value } })
 	end
-	local options = self.calcContext.options
-	if not options.includeMirrored then
-		complexityBudget = complexityBudget - 3
-		queryTable.filters.misc_filters = {
-			disabled = false,
-			filters = {
-				mirrored = false,
-			}
-		}
-	end
-
-	if options.maxPrice and options.maxPrice > 0 then
-		complexityBudget = complexityBudget - 3
-		queryTable.filters.trade_filters = {
-			filters = {
-				price = {
-					option = options.maxPriceType,
-					max = options.maxPrice
-				}
-			}
-		}
-	end
-
-	if options.account then
-		complexityBudget = complexityBudget - 3
-		queryTable.filters.trade_filters.filters.account = { input = options.account }
-	end
-	if options.maxLevel and options.maxLevel > 0 then
-		complexityBudget = complexityBudget - 3
-		queryTable.filters.req_filters = {
-			disabled = false,
-			filters = {
-				lvl = {
-					max = options.maxLevel
-				}
-			}
-		}
-	end
-
-	if options.sockets and options.sockets > 0 then
-		complexityBudget = complexityBudget - 3
-		queryTable.filters.equipment_filters = {
-			disabled = false,
-			filters = {
-				rune_sockets = {
-					min = options.sockets
-				}
-			}
-		}
-	end
+	complexityBudget = complexityBudget - TradeQueryGeneratorClass.AddOptionFilters(queryTable, self.calcContext.options)
 
 	for _, entry in ipairs(statFilters) do
 		-- leave some room for the exact search account name and price query
@@ -1322,8 +1308,14 @@ Remove: anoints are completely ignored, and removed from items.]]
 
 	controls.maxLevel = new("EditControl"):EditControl({ "TOPLEFT", lastItemAnchor, "BOTTOMLEFT" }, { 0, 5, 100, 18 }, nil, nil, "%D")
 	controls.maxLevel.buf = self.lastMaxLevel and tostring(self.lastMaxLevel) or ""
-	controls.maxLevelLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.maxLevel, "LEFT" }, { -5, 0, 0, 16 }, "Max Level:")
+	controls.maxLevelLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.maxLevel, "LEFT" }, { -5, 0, 0, 16 }, "Max Req. Level:")
 	updateLastAnchor(controls.maxLevel)
+
+	controls.maxItemLevel = new("EditControl"):EditControl({ "TOPLEFT", lastItemAnchor, "BOTTOMLEFT" }, { 0, 5, 100, 18 }, nil, nil, "%D")
+	controls.maxItemLevel.buf = self.lastMaxItemLevel and tostring(self.lastMaxItemLevel) or ""
+	controls.maxItemLevel.tooltipText = "Only items of at most this item level, e.g. to skip high-tier bases you cannot use yet."
+	controls.maxItemLevelLabel = new("LabelControl"):LabelControl({ "RIGHT", controls.maxItemLevel, "LEFT" }, { -5, 0, 0, 16 }, "Max Item Level:")
+	updateLastAnchor(controls.maxItemLevel)
 
 	-- basic filtering by slot for sockets Megalomaniac does not have slot and Sockets use "Jewel nodeId"
 	if slot and not isJewelSlot and not slot.slotName:find("Flask") and not slot.slotName:find("Belt") and not slot.slotName:find("Ring") and not slot.slotName:find("Amulet") and not slot.slotName:find("Charm") then
@@ -1404,6 +1396,10 @@ Remove: anoints are completely ignored, and removed from items.]]
 		if controls.maxLevel.buf then
 			options.maxLevel = tonumber(controls.maxLevel.buf)
 			self.lastMaxLevel = options.maxLevel
+		end
+		if controls.maxItemLevel.buf then
+			options.maxItemLevel = tonumber(controls.maxItemLevel.buf)
+			self.lastMaxItemLevel = options.maxItemLevel
 		end
 		if controls.sockets and controls.sockets.buf then
 			options.sockets = tonumber(controls.sockets.buf)
