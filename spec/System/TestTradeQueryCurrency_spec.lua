@@ -137,22 +137,19 @@ describe("TradeQuery Currency Conversion", function()
 				{
 					league = "Standard",
 					market_pair = { EXALT, DIVINE },
-					lowest_ratio = { [EXALT] = 10, [DIVINE] = 1 },
-					highest_stock = { [EXALT] = 100, [DIVINE] = 100 },
+					volume_traded = { [EXALT] = 1000, [DIVINE] = 100 },
 				},
 				-- chaos -> divine directly (1 chaos = 0.005 div)
 				{
 					league = "Standard",
 					market_pair = { CHAOS, DIVINE },
-					lowest_ratio = { [CHAOS] = 200, [DIVINE] = 1 },
-					highest_stock = { [CHAOS] = 500, [DIVINE] = 500 },
+					volume_traded = { [CHAOS] = 2000, [DIVINE] = 10 },
 				},
 				-- alch -> chaos (1 alch = 0.2 chaos), needs a second hop to divine
 				{
 					league = "Standard",
 					market_pair = { ALCH, CHAOS },
-					lowest_ratio = { [ALCH] = 5, [CHAOS] = 1 },
-					highest_stock = { [ALCH] = 1000, [CHAOS] = 1000 },
+					volume_traded = { [ALCH] = 500, [CHAOS] = 100 },
 				},
 			})
 
@@ -165,43 +162,6 @@ describe("TradeQuery Currency Conversion", function()
 			assert.are.equal(0.005, rates.chaos)
 			-- 0.2 chaos * 0.005 div/chaos = 0.001 div
 			assert.are.equal(0.001, rates.alch)
-		end)
-
-		it("keeps the highest-stock listing for a currency", function()
-			mockCX({
-				{
-					league = "Standard",
-					market_pair = { EXALT, DIVINE },
-					lowest_ratio = { [EXALT] = 10, [DIVINE] = 1 }, -- 0.1 div
-					highest_stock = { [EXALT] = 50, [DIVINE] = 5 },
-				},
-				{
-					league = "Standard",
-					market_pair = { EXALT, DIVINE },
-					lowest_ratio = { [EXALT] = 5, [DIVINE] = 1 }, -- 0.2 div
-					highest_stock = { [EXALT] = 200, [DIVINE] = 40 }, -- more stock, wins
-				},
-			})
-
-			mock_tradeQuery:PullCXData()
-
-			assert.are.equal(0.2, mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard").exalted)
-		end)
-
-		it("skips listings with a zero ratio", function()
-			mockCX({
-				{
-					league = "Standard",
-					market_pair = { EXALT, DIVINE },
-					lowest_ratio = { [EXALT] = 0, [DIVINE] = 1 },
-					highest_stock = { [EXALT] = 100, [DIVINE] = 100 },
-				},
-			})
-
-			mock_tradeQuery:PullCXData()
-
-			-- league had no usable listings, so it should not appear
-			assert.is_nil(mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard"))
 		end)
 		it("shows a notice on an API error response", function()
 			cxResponse = { error = { message = "kaput" } }

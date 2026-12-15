@@ -13,7 +13,7 @@ local HOUR_SECONDS = 60 * 60
 -- The exchange publishes hourly snapshots, so refetching sooner returns the same data.
 local REFRESH_SECONDS = 61 * 60
 -- Bump when the rate computation changes, so rates cached by older versions are discarded.
-local CACHE_VERSION = 1
+local CACHE_VERSION = 2
 
 ---@class CurrencyExchange
 local CurrencyExchangeClass = newClass("CurrencyExchange")
