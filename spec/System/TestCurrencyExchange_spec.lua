@@ -84,6 +84,19 @@ describe("CurrencyExchange", function()
 		assert.is_nil(exchange:GetLeagueRates("poe2", "Standard"))
 	end)
 
+	it("downloads instead of trusting a fresh cache in another layout", function()
+		-- same version and timestamp, but leagues stored directly under the realm
+		local file = io.open(cachePath, "w")
+		file:write(dkjson.encode({ poe2 = { version = 2, timestamp = os.time(), Standard = { exalted = 1 } } }))
+		file:close()
+
+		local exchange = new("CurrencyExchange"):CurrencyExchange(cachePath)
+		refresh(exchange)
+
+		assert.are.equal(2, downloads)
+		assert.are.equal(0.1, exchange:GetLeagueRates("poe2", "Standard").exalted)
+	end)
+
 	it("writes no file without a cache path", function()
 		refresh(new("CurrencyExchange"):CurrencyExchange())
 

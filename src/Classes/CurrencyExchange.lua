@@ -56,10 +56,12 @@ function CurrencyExchangeClass:LoadCache(realm)
 	end
 	local cached = readJsonFile(self.cachePath)
 	local record = cached and cached[realm]
-	if type(record) ~= "table" or record.version ~= CACHE_VERSION or type(record.timestamp) ~= "number" then
+	-- anything else (another format, a hand-edited file) is ignored, so it can never pass for fresh rates
+	if type(record) ~= "table" or record.version ~= CACHE_VERSION or type(record.timestamp) ~= "number"
+		or type(record.leagues) ~= "table" then
 		return
 	end
-	self:SetRealmRates(realm, record.leagues or {}, record.timestamp)
+	self:SetRealmRates(realm, record.leagues, record.timestamp)
 end
 
 function CurrencyExchangeClass:SaveCache(realm)
