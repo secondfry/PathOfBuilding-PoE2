@@ -2271,7 +2271,8 @@ for _, gem in ipairs(gems) do
 	end
 end
 local function grantedExtraSkill(name, level, noSupports)
-	name = name:gsub(" skill","")
+	-- The game appends the most the granted level can rise to, e.g. "Frostflame (Max Level 18)"
+	name = name:gsub(" %(max level %d+%)$", ""):gsub(" skill","")
 	local skillId = gemIdLookup[name]
 	-- Ammunition grants use the full "Load ..." name while the gem omits the prefix.
 	if not skillId and name:match("^load ") then
@@ -2749,6 +2750,7 @@ local specialModList = {
 	["(%a+) spells convert (%d+)%% of (%a+) damage to (%a+) damage"] = function (_, spellType, num, fromType, toType) return { mod(firstToUpper(fromType) .. "DamageConvertTo" .. firstToUpper(toType), "BASE", num, { type = "SkillType", skillType = SkillType.Spell }, { type = "SkillType", skillType = SkillType[firstToUpper(spellType)] }) } end, -- Blackflame Covenant
 	["(%a+) skills convert (%d+)%% of (%a+) damage to (%a+) damage"] = function (_, skillType, num, fromType, toType) return { mod(firstToUpper(fromType) .. "DamageConvertTo" .. firstToUpper(toType), "BASE", num, { type = "SkillType", skillType = SkillType[firstToUpper(skillType)] }) } end, -- Fury of the King
 	["(%a+) damage from (%a+) spells contributes to flammability and ignite magnitudes"] = function(_, sourceType, spellType) return { flag(firstToUpper(sourceType) .. "CanIgnite", { type = "SkillType", skillType = SkillType.Spell }, { type = "SkillType", skillType = SkillType[firstToUpper(spellType)] })} end,
+	["(%a+) damage from hits also contributes to flammability and ignite magnitudes"] = function(_, sourceType) return { flag(firstToUpper(sourceType) .. "CanIgnite") } end, -- Blueflame Bracers
 	["ignite inflicted with (%a+) spells deals chaos damage instead of fire damage"] = function (_, spellType) return {
 		flag("IgniteToChaos", { type = "SkillType", skillType = SkillType.Spell },{ type = "SkillType", skillType = SkillType[firstToUpper(spellType)]}),
 		mod("SkillData", "LIST", { key = "IgniteToChaos", value = true }, { type = "SkillType", skillType = SkillType.Spell },{ type = "SkillType", skillType = SkillType[firstToUpper(spellType)]}),

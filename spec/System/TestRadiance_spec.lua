@@ -40,6 +40,18 @@ describe("TestRadiance", function()
 		assertNear(BASE_FIRE_AVERAGE * 0.6 * IGNITE_PER_SECOND * 2.5, output.IgniteDPS)
 	end)
 
+	it("keeps igniting once Blueflame Bracers turn its fire into cold", function()
+		local output = buildRadiance(nil, "100% of Fire Damage Converted to Cold Damage\nCold Damage from Hits also Contributes to Flammability and Ignite Magnitudes")
+		assert.are.equals(0, output.FireMin)
+		assertNear(BASE_FIRE_AVERAGE * IGNITE_PER_SECOND, output.IgniteDPS)
+	end)
+
+	it("parses the skill Blueflame Bracers grant as copied from the game", function()
+		local mods = modLib.parseMod("Grants Skill: Level 12 Frostflame (Max Level 18)")
+		assert.are.equals("ExtraSkill", mods[1].name)
+		assert.are.equals(12, mods[1].value.level)
+	end)
+
 	it("parses Light Radius applying to Area of Effect at any percentage", function()
 		local mods = modLib.parseMod("Increases and Reductions to Light Radius also apply to Area of Effect at 38% of their value")
 		assert.are.equals("LightRadiusAppliesToAreaOfEffect", mods[1].name)
