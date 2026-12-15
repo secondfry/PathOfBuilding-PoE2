@@ -957,7 +957,8 @@ function TradeQueryClass:UpdateDropdownList(row_idx)
 		local pb_index = self.sortedResultTbl[row_idx][result_index].index
 		local result = self.resultTbl[row_idx][pb_index]
 		if result then
-			local price = s_format(" %s(%s %s)", colorCodes["CURRENCY"], tostring(result.amount), result.currency)
+			local price = result.owned and s_format(" %s(in build)", colorCodes.POSITIVE)
+				or s_format(" %s(%s %s)", colorCodes["CURRENCY"], tostring(result.amount), result.currency)
 			local item = new("Item"):Item(result.item_string)
 			local eval = result.evaluation
 			if self.itemsTab.build then
@@ -1009,23 +1010,18 @@ function TradeQueryClass:UpdateControlsWithItems(row_idx)
 	local pb_index = sortedItems[1].index
 	self.itemIndexTbl[row_idx] = pb_index
 	self.controls["priceButton".. row_idx].tooltipText = "Sorted by " .. self.itemSortSelectionList[self.pbItemSortSelectionIndex]
-	self.totalPrice[row_idx] = {
-		currency = self.resultTbl[row_idx][pb_index].currency,
-		amount = self.resultTbl[row_idx][pb_index].amount,
-	}
-	self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
+	self:SetFetchResultReturn(row_idx, pb_index)
 	self:UpdateDropdownList(row_idx)
 end
 
 -- Method to set the current result return in the pane based of an index
 function TradeQueryClass:SetFetchResultReturn(row_idx, index)
-	if self.resultTbl[row_idx] and self.resultTbl[row_idx][index] then
-		self.totalPrice[row_idx] = {
-			currency = self.resultTbl[row_idx][index].currency,
-			amount = self.resultTbl[row_idx][index].amount,
-		}
-		self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
+	local result = self.resultTbl[row_idx] and self.resultTbl[row_idx][index]
+	if not result then
+		return
 	end
+	self.totalPrice[row_idx] = self:GetResultPrice(result)
+	self.controls.fullPrice.label = "^7Total Price: " .. self:GetTotalPriceString()
 end
 
 -- Method to sort the fetched results
@@ -1051,14 +1047,18 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		--- @type table<integer, number>
 		local divPrices = {}
 		for idx, item in ipairs(self.resultTbl[row_idx]) do
-			if not (item.currency and item.amount) then
+			local price = self:GetResultPrice(item)
+			if item.owned then
+				divPrices[idx] = 0
+			elseif not price then
 				return nil, "listing without a price"
+			else
+				local divs = self:ConvertCurrencyToDivs(price.currency, price.amount)
+				if not divs then
+					return nil, "no rate for '" .. tostring(price.currency) .. "'"
+				end
+				divPrices[idx] = divs
 			end
-			local divs = self:ConvertCurrencyToDivs(item.currency, item.amount)
-			if not divs then
-				return nil, "no rate for '" .. tostring(item.currency) .. "'"
-			end
-			divPrices[idx] = divs
 		end
 		return divPrices
 	end
@@ -1078,6 +1078,16 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 		if priceTable == nil then
 			return nil, "MissingConversionRates", reason
 		end
+		-- log10 of a zero price (items already in the build) is -inf, which would put a free item
+		-- on top however bad it is. Free items are priced like the cheapest paid result instead,
+		-- so their stats decide and they win ties.
+		local minPaidPrice
+		for _, price in pairs(priceTable) do
+			if price > 0 and (not minPaidPrice or price < minPaidPrice) then
+				minPaidPrice = price
+			end
+		end
+		minPaidPrice = minPaidPrice or 1
 		for result_index = 1, #self.resultTbl[row_idx] do
 			-- generally, because we are filtering our results to only the top
 			-- contenders, we will end up with a small spread of result weights.
@@ -1091,10 +1101,15 @@ function TradeQueryClass:SortFetchResults(row_idx, mode)
 			-- scaling factor for price
 			local k = 0.1
 			t_insert(newTbl,
-				{ outputAttr = getResultWeight(result_index) - k * math.log(priceTable[result_index], 10), index =
+				{ outputAttr = getResultWeight(result_index) - k * math.log(m_max(priceTable[result_index], minPaidPrice), 10), index =
 				result_index })
 		end
-		table.sort(newTbl, function(a,b) return a.outputAttr > b.outputAttr end)
+		table.sort(newTbl, function(a,b)
+			if a.outputAttr ~= b.outputAttr then
+				return a.outputAttr > b.outputAttr
+			end
+			return priceTable[a.index] < priceTable[b.index]
+		end)
 	elseif mode == self.sortModes.Price then
 		local priceTable, reason = getPriceTable()
 		if priceTable == nil then
@@ -1124,6 +1139,48 @@ function TradeQueryClass:FilterToSafeItems(itemEntries, slotName)
 	end
 	return itemsSafe
 end
+
+-- Items already in the build cost nothing to use, so they compete with trade listings at a price of
+-- zero: a search can then show that something you already own is the best option.
+function TradeQueryClass:GetOwnedItemEntries()
+	local entries = {}
+	for _, item in ipairs(self.itemsTab:GetUnequippedItems()) do
+		t_insert(entries, { owned = true, itemId = item.id, id = "build:" .. item.id, item_string = item:BuildRaw() })
+	end
+	return entries
+end
+
+---Fills a row with the trade items that fit the slot, plus the build's own items that fit.
+---@param prepareTradeItems? fun(items: table[]): table[] adjusts trade items only; owned ones are used as they are
+function TradeQueryClass:ShowRowResults(rowIdx, tradeItems, slotName, prepareTradeItems)
+	local results = self:FilterToSafeItems(tradeItems, slotName)
+	if prepareTradeItems then
+		results = prepareTradeItems(results)
+	end
+	local owned = self:FilterToSafeItems(self:GetOwnedItemEntries(), slotName)
+	for _, entry in ipairs(owned) do
+		t_insert(results, entry)
+	end
+	self.resultTbl[rowIdx] = results
+	self:UpdateControlsWithItems(rowIdx)
+	if owned[1] then
+		self:AppendNotice(self.controls.pbNotice, s_format("^7Includes %d item%s from your build (free).", #owned, #owned == 1 and "" or "s"))
+	end
+end
+
+function TradeQueryClass:GetSelectedResult(rowIdx)
+	local index = self.itemIndexTbl[rowIdx]
+	return index and self.resultTbl[rowIdx] and self.resultTbl[rowIdx][index]
+end
+
+-- Price of a result for the total, or nil when it costs nothing (owned) or has no price.
+function TradeQueryClass:GetResultPrice(result)
+	if not result or result.owned or not result.currency or not result.amount then
+		return nil
+	end
+	return { currency = result.currency, amount = result.amount }
+end
+
 -- Method to generate pane elements for each item slot
 function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, row_vertical_padding, row_height)
 	local controls = self.controls
@@ -1160,20 +1217,19 @@ function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, ro
 			local priceButton = context.controls["priceButton"..context.row_idx]
 			self.tradeQueryRequests:SearchAll(self.pbRealm, self.pbLeague, searches, function(items, found, errMsg)
 				priceButton.label = "Price Item"
-				local summary = formatSearchSummary(searches, found)
-				if not items[1] then
-					self:SetNotice(context.controls.pbNotice, colorCodes.NEGATIVE .. (errMsg or "No Matching Results Found"))
-					self:AppendNotice(context.controls.pbNotice, summary)
-					return
-				end
 				local selectedSlot = getSelectedSlot()
-				local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
-				self:NormaliseResultQuality(itemsSafe)
-				self.resultTbl[context.row_idx] = self:ApplyAugmentBehaviour(itemsSafe, context.slotTbl.slotName)
-				self:UpdateControlsWithItems(context.row_idx)
-				self:AppendNotice(context.controls.pbNotice, summary)
-				self:AppendNotice(context.controls.pbNotice, planNote)
-				self:AppendNotice(context.controls.pbNotice, errMsg and colorCodes.NEGATIVE .. errMsg)
+				self:ShowRowResults(context.row_idx, items, selectedSlot and selectedSlot.slotName, function(tradeItems)
+					self:NormaliseResultQuality(tradeItems)
+					return self:ApplyAugmentBehaviour(tradeItems, context.slotTbl.slotName)
+				end)
+				local notice = context.controls.pbNotice
+				if not items[1] then
+					self:AppendNotice(notice, colorCodes.NEGATIVE .. (errMsg or "No Matching Results Found") .. " on trade.")
+					errMsg = nil
+				end
+				self:AppendNotice(notice, formatSearchSummary(searches, found))
+				self:AppendNotice(notice, planNote)
+				self:AppendNotice(notice, errMsg and colorCodes.NEGATIVE .. errMsg)
 			end, {
 				onSearch = function(index)
 					priceButton.label = #searches > 1 and s_format("Searching %d/%d...", index, #searches) or "Searching..."
@@ -1253,9 +1309,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 					self:SetNotice(controls.pbNotice, "")
 					self.lastQueries[row_idx] = query
 					local selectedSlot = getSelectedSlot()
-					local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
-					self.resultTbl[row_idx] = itemsSafe
-					self:UpdateControlsWithItems(row_idx)
+					self:ShowRowResults(row_idx, items, selectedSlot and selectedSlot.slotName)
 				end
 				controls["priceButton"..row_idx].label = "Price Item"
 			end)
@@ -1321,13 +1375,25 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 			end
 			tooltip:AddSeparator(10)
 		end
+		if result.owned then
+			tooltip:AddLine(16, "^7Price: free (already in your build)")
+			return
+		end
 		tooltip:AddLine(16, string.format("^7Price: %s %s", result.amount, result.currency))
 	end
-	controls["importButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["resultDropdown" .. row_idx], "TOPRIGHT" }, { 8, 0, 100, row_height }, "Import Item", function()
-		self.itemsTab:CreateDisplayItemFromRaw(self.resultTbl[row_idx][self.itemIndexTbl[row_idx]].item_string)
-		local item = self.itemsTab.displayItem
-		-- pass "true" to not auto equip it as we will have our own logic
-		self.itemsTab:AddDisplayItem(true)
+	controls["importButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["resultDropdown" .. row_idx], "TOPRIGHT" }, { 8, 0, 100, row_height }, function()
+		local result = self:GetSelectedResult(row_idx)
+		return result and result.owned and "Equip Item" or "Import Item"
+	end, function()
+		local result = self:GetSelectedResult(row_idx)
+		-- already in the build: equip it rather than adding a duplicate
+		local item = result.owned and self.itemsTab.items[result.itemId]
+		if not item then
+			self.itemsTab:CreateDisplayItemFromRaw(result.item_string)
+			item = self.itemsTab.displayItem
+			-- pass "true" to not auto equip it as we will have our own logic
+			self.itemsTab:AddDisplayItem(true)
+		end
 		-- Autoequip it
 		local jewelNodeId = slotTbl.nodeId or slotTbl.selectedJewelNodeId
 		local slot = jewelNodeId and self.itemsTab.sockets[jewelNodeId] or self.itemsTab.slots[slotTbl.slotName]
@@ -1340,9 +1406,9 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 	end)
 	controls["importButton"..row_idx].tooltipFunc = function(tooltip)
 		tooltip:Clear()
-		local selected_result_index = self.itemIndexTbl[row_idx]
-		local item_string = self.resultTbl[row_idx][selected_result_index].item_string
-		if selected_result_index and item_string then
+		local result = self:GetSelectedResult(row_idx)
+		local item_string = result and result.item_string
+		if item_string then
 			-- TODO: item parsing bug caught here.
 			-- item.baseName is nil and throws error in the following AddItemTooltip func
 			-- if the item is unidentified
@@ -1352,13 +1418,15 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 		end
 	end
 	controls["importButton"..row_idx].enabled = function()
-		return self.itemIndexTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]].item_string ~= nil
+		local result = self:GetSelectedResult(row_idx)
+		return result and result.item_string ~= nil
 	end
 	-- Whisper so we can copy to clipboard
 	controls["whisperButton" .. row_idx] = new("ButtonControl"):ButtonControl({ "TOPLEFT", controls["importButton" .. row_idx], "TOPRIGHT" }, { 8, 0, 155, row_height }, function()
-			local itemResult = self.itemIndexTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
+			local itemResult = self:GetSelectedResult(row_idx)
 
 			if not itemResult then return "" end
+			if itemResult.owned then return "In your build" end
 
 			local price = self.totalPrice[row_idx] and
 				self.totalPrice[row_idx].amount .. " " .. self.totalPrice[row_idx].currency
@@ -1372,7 +1440,7 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 			end
 
 		end, function()
-			local itemResult = self.itemIndexTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
+			local itemResult = self:GetSelectedResult(row_idx)
 			if  itemResult.whisper and (itemResult.priceType ~= "~b/o") then
 				Copy(itemResult.whisper)
 			else
@@ -1402,10 +1470,19 @@ you can add them, copy the link here, and press "Price Item" to evaluate the ite
 	controls["whisperButton" .. row_idx].tooltipFunc = function(tooltip)
 		tooltip:Clear()
 		tooltip.center = true
-		local itemResult = self.itemIndexTbl[row_idx] and self.resultTbl[row_idx][self.itemIndexTbl[row_idx]]
-		local text = itemResult.whisper and "Copies the item purchase whisper to the clipboard" or
+		local itemResult = self:GetSelectedResult(row_idx)
+		if not itemResult then
+			return
+		end
+		local text = itemResult.owned and "This item is already in your build, use Equip Item" or
+			itemResult.whisper and "Copies the item purchase whisper to the clipboard" or
 			"Opens the search page to show the item"
 		tooltip:AddLine(16, text)
+	end
+	-- there is nobody to buy an owned item from
+	controls["whisperButton" .. row_idx].enabled = function()
+		local itemResult = self:GetSelectedResult(row_idx)
+		return itemResult and not itemResult.owned
 	end
 end
 

@@ -2760,6 +2760,24 @@ function ItemsTabClass:GetEquippedSlotForItem(item)
 	end
 end
 
+-- Returns the build's items not equipped in the active item set (slots and jewel sockets), in list order
+function ItemsTabClass:GetUnequippedItems()
+	local equipped = {}
+	for _, slot in ipairs(self.orderedSlots) do
+		if slot.selItemId then
+			equipped[slot.selItemId] = true
+		end
+	end
+	local items = {}
+	for _, itemId in ipairs(self.itemOrderList) do
+		local item = self.items[itemId]
+		if item and not equipped[itemId] then
+			t_insert(items, item)
+		end
+	end
+	return items
+end
+
 function ItemsTabClass:GetComparisonSlotNameForItem(item, includeOtherSets)
 	local weaponSet
 	if includeOtherSets then
