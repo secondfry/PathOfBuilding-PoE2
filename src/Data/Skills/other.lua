@@ -32856,6 +32856,11 @@ skills["RadiancePlayer"] = {
 			damageIncrementalEffectiveness = 0.010599999688566,
 			statDescriptionScope = "radiance",
 			baseFlags = {
+				area = true,
+				fakeHit = true,
+			},
+			baseMods = {
+				mod("EnemyIgniteChance", "BASE", 100),
 			},
 			constantStats = {
 				{ "skill_desired_amount_override", 1 },

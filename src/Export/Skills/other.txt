@@ -2238,7 +2238,8 @@ skills["ThornsPlayer"] = {
 
 #skill RadiancePlayer
 #set RadiancePlayer
-#flags
+#flags area fakeHit
+#baseMod mod("EnemyIgniteChance", "BASE", 100)
 #mods
 #skillEnd
 

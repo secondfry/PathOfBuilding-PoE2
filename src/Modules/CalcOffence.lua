@@ -1220,25 +1220,18 @@ function calcs.offence(env, actor, activeSkill)
 			break
 		end
 	end
-	if skillModList:Flag(nil, "LightRadiusAppliesToAccuracy") then
-		-- Light Radius conversion from Corona Solaris
-		for i, value in ipairs(skillModList:Tabulate("INC",  { }, "LightRadius")) do
-			local mod = value.mod
-			skillModList:NewMod("Accuracy", "INC", mod.value, mod.source, mod.flags, mod.keywordFlags, unpack(mod))
-		end
-	end
-	if skillModList:Flag(nil, "LightRadiusAppliesToAreaOfEffect") then
-		-- Light Radius conversion from Wreath of Phrecia
-		for i, value in ipairs(skillModList:Tabulate("INC",  { }, "LightRadius")) do
-			local mod = value.mod
-			skillModList:NewMod("AreaOfEffect", "INC", m_floor(mod.value / 2), mod.source, mod.flags, mod.keywordFlags, unpack(mod))
-		end
-	end
-	if skillModList:Flag(nil, "LightRadiusAppliesToDamage") then
-		-- Light Radius conversion from Wreath of Phrecia
-		for i, value in ipairs(skillModList:Tabulate("INC",  { }, "LightRadius")) do
-			local mod = value.mod
-			skillModList:NewMod("Damage", "INC", mod.value, mod.source, mod.flags, mod.keywordFlags, unpack(mod))
+	-- Increases and reductions to Light Radius that also apply to another stat, at a percentage of their value
+	for _, conversion in ipairs({
+		{ name = "LightRadiusAppliesToAccuracy", target = "Accuracy" }, -- Corona Solaris
+		{ name = "LightRadiusAppliesToAreaOfEffect", target = "AreaOfEffect" }, -- Wreath of Phrecia, Radiance
+		{ name = "LightRadiusAppliesToDamage", target = "Damage" }, -- Wreath of Phrecia
+	}) do
+		local percent = skillModList:Sum("BASE", nil, conversion.name)
+		if percent ~= 0 then
+			for _, value in ipairs(skillModList:Tabulate("INC", { }, "LightRadius")) do
+				local mod = value.mod
+				skillModList:NewMod(conversion.target, "INC", m_floor(mod.value * percent / 100), mod.source, mod.flags, mod.keywordFlags, unpack(mod))
+			end
 		end
 	end
 	if skillModList:Flag(nil, "CastSpeedAppliesToTrapThrowingSpeed") then
