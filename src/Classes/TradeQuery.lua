@@ -44,9 +44,8 @@ function TradeQueryClass:TradeQuery(itemsTab)
 	-- default set of trade item sort selection
 	self.slotTables = { }
 	self.pbItemSortSelectionIndex = 1
-	-- for each realm and league, a table of values of each currency in div
-	--- @type table<string, table<string, table<string, number>>>
-	self.pbCurrencyConversion = {}
+	-- values of each currency in div, for each realm and league
+	self.currencyExchange = new("CurrencyExchange"):CurrencyExchange()
 	self.pbRealm = ""
 	self.pbRealmIndex = 1
 	self.pbLeagueIndex = 1
@@ -109,147 +108,20 @@ end
 --- @param amount integer
 --- @return number?
 function TradeQueryClass:ConvertCurrencyToDivs(currencyId, amount)
-	local map = self.pbCurrencyConversion[self.pbRealm] and self.pbCurrencyConversion[self.pbRealm][self.pbLeague]
-	if map and map[currencyId] then
-		return amount * map[currencyId]
-	end
+	local rates = self.currencyExchange:GetLeagueRates(self.pbRealm, self.pbLeague)
+	local rate = rates and rates[currencyId]
+	return rate and amount * rate
 end
 
-local generalCurrencies = {
-	["Metadata/Items/Currency/CurrencyModValues"] = true,
-	["Metadata/Items/Currency/CurrencyRerollRare"] = true
-}
-
--- Method to pull down and interpret the Currency Exchange JSON endpoint data
+-- Method to pull down the Currency Exchange rates for the selected realm
 function TradeQueryClass:PullCXData()
-	local realm = self.pbRealm
-	if realm == "" then
+	if self.pbRealm == "" then
 		return
 	end
-	local now = get_time()
-	-- Limit Currency Conversion request to 1 per hour
-	if self.pbCurrencyConversion[realm] and ((now - self.pbCurrencyConversion[realm].timestamp) < 61 * 60) then
-		return
-	end
-
-	-- download json containing short names for each item id
-	launch:DownloadPage("https://www.pathofexile.com/api/trade2/data/static", function(response, errMsg)
+	self.currencyExchange:Refresh(self.pbRealm, function(errMsg)
 		if errMsg then
-			self:SetNotice(self.controls.pbNotice, "Error: " .. tostring(errMsg))
-			return
+			self:SetNotice(self.controls.pbNotice, errMsg)
 		end
-
-		local static = dkjson.decode(response.body)
-		if not static then
-			self:SetNotice(self.controls.pbNotice, "Could not decode static trade data")
-			return
-		end
-		local url = "https://web.poecdn.com/api/currency-exchange"
-		if realm ~= "pc" then
-			url = url .. "/" .. realm
-		end
-		local hourSeconds = 60 * 60
-		url = url .. "/" .. ((math.floor(now / hourSeconds) - 1) * hourSeconds)
-		launch:DownloadPage(url, function(response, errMsg)
-			if errMsg then
-				self:SetNotice(self.controls.pbNotice, "Error: " .. tostring(errMsg))
-				return
-			end
-			local json = dkjson.decode(response.body)
-			if not json then
-				self:SetNotice(self.controls.pbNotice, "Malformed CX API response")
-				return
-			end
-			if json.error then
-				self:SetNotice(self.controls.pbNotice, "CX error: " .. json.error.message)
-				return
-			end
-			local success, result = pcall(function()
-				-- short currency names for each base item type id
-				local currencyNames = {}
-				local currencyIdMap = {}
-				for id, name in pairs(require("Data.CurrencyNames")) do
-					currencyIdMap[name] = id
-				end
-				for _, entry in ipairs(static.result[1].entries) do
-					if entry.id ~= "sep" then
-						local itemID = currencyIdMap[entry.text]
-						-- Not every bulk trade item is exported as currency.
-						if itemID then
-							currencyNames[itemID] = entry.id
-						end
-					end
-				end
-
-				local out = {}
-				for _, entry in ipairs(json.markets) do
-					local league = entry.league
-					if not out[league] then
-						out[league] = {}
-					end
-					local leagueOut = out[league]
-
-					-- Base type IDs are in the form Metadata/Items/.../CurrencyModValues.
-					local fromID = entry.market_pair[1]
-					local toID = entry.market_pair[2]
-
-					-- Normalize entries to price each currency in chaos or divines.
-					if generalCurrencies[fromID] and toID ~= "Metadata/Items/Currency/CurrencyModValues" then
-						fromID, toID = toID, fromID
-					end
-
-					local fromShort = currencyNames[fromID]
-					local toShort = currencyNames[toID]
-					if not fromShort or not generalCurrencies[toID] or entry.lowest_ratio[fromID] == 0 then
-						goto CXContinue
-					end
-
-					local newEntry = {
-						currency = toShort,
-						price = entry.lowest_ratio[toID] / entry.lowest_ratio[fromID],
-						stock = entry.highest_stock[fromID]
-					}
-					-- Only keep the most popular option.
-					if not leagueOut[fromShort] or leagueOut[fromShort].stock < newEntry.stock then
-						leagueOut[fromShort] = newEntry
-					end
-					::CXContinue::
-				end
-
-				-- Convert any chaos prices to divine equivalent prices.
-				for leagueName, leagueEntries in pairs(out) do
-					for from, to in pairs(leagueEntries) do
-						if to.currency ~= "divine" then
-							local divEntry = leagueEntries[to.currency]
-							if not divEntry then
-								leagueEntries[from] = nil
-							else
-								leagueEntries[from] = divEntry.price * to.price
-							end
-						end
-					end
-					for from, to in pairs(leagueEntries) do
-						if type(to) == "table" then
-							leagueEntries[from] = to.price
-						end
-					end
-					if not next(leagueEntries) then
-						out[leagueName] = nil
-					else
-						leagueEntries.divine = 1
-					end
-				end
-
-				return out
-			end)
-			if not success then
-				self:SetNotice(self.controls.pbNotice, "Failed to process CX response")
-				ConPrintf("CX error: %s", result)
-				return
-			end
-			result.timestamp = now
-			self.pbCurrencyConversion[realm] = result
-		end)
 	end)
 end
 
@@ -1431,9 +1303,7 @@ function TradeQueryClass:GetTotalPriceString()
 	for currency, _ in pairs(prices) do
 		table.insert(currencies, currency)
 	end
-	local currencyMap = self.pbCurrencyConversion[self.pbRealm] and
-		self.pbCurrencyConversion[self.pbRealm][self.pbLeague]
-		or {}
+	local currencyMap = self.currencyExchange:GetLeagueRates(self.pbRealm, self.pbLeague) or {}
 	table.sort(currencies, function(a, b)
 		if currencyMap[a] and currencyMap[b] then
 			return currencyMap[a] > currencyMap[b]

@@ -9,7 +9,7 @@ describe("TradeQuery Currency Conversion", function()
 		-- Pass: Calculates price in divs
 		-- Fail: Wrong value or nil, indicating broken rounding/baseline logic
 		it("handles chaos currency", function()
-			mock_tradeQuery.pbCurrencyConversion = { realm = { league = { chaos = 0.1 } } }
+			mock_tradeQuery.currencyExchange:SetRealmRates("realm", { league = { chaos = 0.1 } }, os.time())
 			mock_tradeQuery.pbRealm = "realm"
 			mock_tradeQuery.pbLeague = "league"
 			local result = mock_tradeQuery:ConvertCurrencyToDivs("chaos", 5)
@@ -156,7 +156,7 @@ describe("TradeQuery Currency Conversion", function()
 
 			mock_tradeQuery:PullCXData()
 
-			local rates = mock_tradeQuery.pbCurrencyConversion.poe2.Standard
+			local rates = mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard")
 			assert.is_not_nil(rates)
 			assert.are.equal(1, rates.divine)
 			assert.are.equal(0.1, rates.exalted)
@@ -183,7 +183,7 @@ describe("TradeQuery Currency Conversion", function()
 
 			mock_tradeQuery:PullCXData()
 
-			assert.are.equal(0.2, mock_tradeQuery.pbCurrencyConversion.poe2.Standard.exalted)
+			assert.are.equal(0.2, mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard").exalted)
 		end)
 
 		it("skips listings with a zero ratio", function()
@@ -199,7 +199,7 @@ describe("TradeQuery Currency Conversion", function()
 			mock_tradeQuery:PullCXData()
 
 			-- league had no usable listings, so it should not appear
-			assert.is_nil(mock_tradeQuery.pbCurrencyConversion.poe2.Standard)
+			assert.is_nil(mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard"))
 		end)
 		it("shows a notice on an API error response", function()
 			cxResponse = { error = { message = "kaput" } }
@@ -207,11 +207,11 @@ describe("TradeQuery Currency Conversion", function()
 			mock_tradeQuery:PullCXData()
 
 			assert.are.equal("CX error: kaput", mock_tradeQuery.controls.pbNotice.label)
-			assert.is_nil(mock_tradeQuery.pbCurrencyConversion.poe2)
+			assert.is_nil(mock_tradeQuery.currencyExchange:GetLeagueRates("poe2", "Standard"))
 		end)
 
 		it("does not refetch within the rate-limit window", function()
-			mock_tradeQuery.pbCurrencyConversion.poe2 = { timestamp = os.time() }
+			mock_tradeQuery.currencyExchange:SetRealmRates("poe2", {}, os.time())
 			local fetched = false
 			launch.DownloadPage = function() fetched = true end
 
@@ -232,12 +232,12 @@ describe("TradeQuery Currency Conversion", function()
 			-- check if they're sorted according to currency value
 			mock_tradeQuery.pbRealm = "realm"
 			mock_tradeQuery.pbLeague = "league"
-			mock_tradeQuery.pbCurrencyConversion = { realm = { league = { chaos = 0.1, exalted = 0.05, div = 1, mirror = 700 } } }
+			mock_tradeQuery.currencyExchange:SetRealmRates("realm", { league = { chaos = 0.1, exalted = 0.05, div = 1, mirror = 700 } }, os.time())
 			local result = mock_tradeQuery:GetTotalPriceString()
 			assert.are.equal(result, "10 div, 5 chaos, 1 exalted")
 
 			-- check that missing currency values don't crash
-			mock_tradeQuery.pbCurrencyConversion = { realm = { league = { chaos = 0.1, exalted = 0.05, mirror = 700 } } }
+			mock_tradeQuery.currencyExchange:SetRealmRates("realm", { league = { chaos = 0.1, exalted = 0.05, mirror = 700 } }, os.time())
 			local result = mock_tradeQuery:GetTotalPriceString()
 			assert.True(true)
 		end)
