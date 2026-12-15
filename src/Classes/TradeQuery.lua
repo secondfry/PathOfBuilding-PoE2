@@ -8,6 +8,7 @@
 local dkjson = require "dkjson"
 local itemSlotHelper = LoadModule("Modules/ItemSlotHelper")
 local tradeHelpers = require("Classes.TradeHelpers")
+local currencyRates = require("Classes.CurrencyRates")
 
 local get_time = os.time
 local t_insert = table.insert
@@ -113,6 +114,63 @@ function TradeQueryClass:ConvertCurrencyToDivs(currencyId, amount)
 	local rates = self.currencyExchange:GetLeagueRates(self.pbRealm, self.pbLeague)
 	local rate = rates and rates[currencyId]
 	return rate and amount * rate
+end
+
+---The trade site converts an "Exalted Orb Equivalent" max price with GGG's own rates, which lag the market
+---(badly at league start). This splits the budget into exact maxima per currency, using Currency Exchange rates.
+---@param maxExalted number
+---@return { currency: string, max: number }[]? plan, string? reason when there is none
+function TradeQueryClass:GetExactPricePlan(maxExalted)
+	local rates, reason = self.currencyExchange:GetLeagueRates(self.pbRealm, self.pbLeague)
+	if not rates then
+		return nil, reason
+	end
+	return currencyRates.SplitBudget(rates, maxExalted)
+end
+
+local function encodeSearch(query)
+	-- the query that can be included in the url only contains the filters, which means we
+	-- need to modify the query slightly for the POST endpoint
+	return dkjson.encode({ query = query, sort = { ["statgroup.0"] = "desc" } })
+end
+
+---Turns a generated query into the trade searches to run: one per currency when the max price is in
+---"Exalted Orb Equivalent", otherwise the query as is.
+---@return { query: string, label: string?, maxRecursion: integer? }[] searches, string? note why there is no split
+function TradeQueryClass:BuildPriceSearches(query)
+	local tradeFilters = query.filters and query.filters.trade_filters and query.filters.trade_filters.filters
+	local price = tradeFilters and tradeFilters.price
+	if not (price and price.option == nil and price.max) then
+		return { { query = encodeSearch(query) } }
+	end
+	local plan, reason = self:GetExactPricePlan(price.max)
+	if not plan then
+		return { { query = encodeSearch(query) } },
+			"^xFF9922Used trade site's Exalted Equivalent (" .. reason .. ")."
+	end
+	local searches = {}
+	for i, entry in ipairs(plan) do
+		local exactQuery = copyTable(query)
+		exactQuery.filters.trade_filters.filters.price = { option = entry.currency, max = entry.max }
+		t_insert(searches, {
+			label = currencyRates.FormatBudget(entry),
+			query = encodeSearch(exactQuery),
+			-- few listings use the other currencies, re-searching them with lowered weights finds little
+			maxRecursion = i > 1 and 2 or nil,
+		})
+	end
+	return searches
+end
+
+---@return string? e.g. "Searched: 5 exalted (120), 1 divine (error)", nil for a single unlabelled search
+local function formatSearchSummary(searches, found)
+	local parts = {}
+	for i, search in ipairs(searches) do
+		if search.label then
+			t_insert(parts, s_format("%s (%s)", search.label, found[i] == false and "error" or tostring(found[i] or 0)))
+		end
+	end
+	return parts[1] and "^7Searched: " .. table.concat(parts, ", ") or nil
 end
 
 -- Method to pull down the Currency Exchange rates for the selected realm
@@ -704,6 +762,50 @@ function TradeQueryClass:SetNotice(notice_control, msg)
 	notice_control.label = msg
 end
 
+-- Adds to the notice instead of replacing it; nil or empty notes are ignored.
+function TradeQueryClass:AppendNotice(notice_control, note)
+	if not note or note == "" then
+		return
+	end
+	local current = notice_control.label or ""
+	self:SetNotice(notice_control, current ~= "" and current .. " " .. note or note)
+end
+
+-- Applies the Query Options' rune and anoint choices to found items.
+function TradeQueryClass:ApplyAugmentBehaviour(items, slotName)
+	local generator = self.tradeQueryGenerator
+	if generator.lastAugmentBehaviour == "Copy Current" or generator.lastAnointBehaviour == "Copy Current" then
+		for _, entry in ipairs(items) do
+			local item = new("Item"):Item(entry.item_string)
+			-- avoid interacting with badly parsed stuff
+			if item.base and item.type then
+				self.itemsTab:CopyAnointsAndAugments(item, true, true, slotName)
+				entry.item_string = item:BuildRaw()
+			end
+		end
+	elseif generator.lastAugmentBehaviour == "Remove" then
+		for _, entry in ipairs(items) do
+			local item = new("Item"):Item(entry.item_string)
+			-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
+			local validRunes = self.itemsTab:GetValidRunesForItem(item)
+			for runeIdx, rune in ipairs(item.runes or {}) do
+				if not self.itemsTab:IsSocketBoundRune(item, rune, validRunes) then
+					item.runes[runeIdx] = "None"
+				end
+			end
+			item:UpdateRunes()
+			entry.item_string = item:BuildRaw()
+		end
+	elseif generator.lastAnointBehaviour == "Remove" then
+		for _, entry in ipairs(items) do
+			local item = new("Item"):Item(entry.item_string)
+			item.enchantModLines = {}
+			entry.item_string = item:BuildRaw()
+		end
+	end
+	return items
+end
+
 -- Method to reduce the full output to only the values that were 'weighted'
 function TradeQueryClass:ReduceOutput(output)
 	local smallOutput = {}
@@ -1034,70 +1136,42 @@ function TradeQueryClass:PriceItemRowDisplay(row_idx, top_pane_alignment_ref, ro
 				controls["uri"..context.row_idx]:SetText(url, true)
 				return
 			end
-			context.controls["priceButton"..context.row_idx].label = "Searching..."
-			-- the query that can be included in the url only contains the filters, which means we
-			-- need to modify the query slightly for the POST endpoint
-			query = dkjson.encode({
-				query = query,
-				sort = { ["statgroup.0"] = "desc" },
-			})
-			self.lastQueries[row_idx] = query
-			self.tradeQueryRequests:SearchWithQueryWeightAdjusted(self.pbRealm, self.pbLeague, query,
-				function(items, errMsg)
-					if errMsg then
-						self:SetNotice(context.controls.pbNotice, colorCodes.NEGATIVE .. errMsg)
-						context.controls["priceButton"..context.row_idx].label =  "Price Item"
-						return
-					else
-						self:SetNotice(context.controls.pbNotice, "")
-					end
-
-					local selectedSlot = getSelectedSlot()
-					local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
-
-					if self.tradeQueryGenerator.lastAugmentBehaviour == "Copy Current" or self.tradeQueryGenerator.lastAnointBehaviour == "Copy Current" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							-- avoid interacting with badly parsed stuff
-							if item.base and item.type then
-								self.itemsTab:CopyAnointsAndAugments(item, true, true, context.slotTbl.slotName)
-								itemsSafe[i].item_string = item:BuildRaw()
-							end
-						end
-					elseif self.tradeQueryGenerator.lastAugmentBehaviour == "Remove" then
-						for item_idx, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[item_idx].item_string)
-							-- sockets are kept as-is so the user can see e.g. exceptional or corrupted sockets
-							local validRunes = self.itemsTab:GetValidRunesForItem(item)
-							for rune_idx, _ in ipairs(item.runes or {}) do
-								if not self.itemsTab:IsSocketBoundRune(item, item.runes[rune_idx], validRunes) then
-									item.runes[rune_idx] = "None"
-								end
-							end
-							item:UpdateRunes()
-							itemsSafe[item_idx].item_string = item:BuildRaw()
-						end
-					elseif self.tradeQueryGenerator.lastAnointBehaviour == "Remove" then
-						for i, _ in ipairs(itemsSafe) do
-							local item = new("Item"):Item(itemsSafe[i].item_string)
-							item.enchantModLines = {}
-							itemsSafe[i].item_string = item:BuildRaw()
-						end
-					end
-
-					self.resultTbl[context.row_idx] = itemsSafe
-					self:UpdateControlsWithItems(context.row_idx)
-					context.controls["priceButton"..context.row_idx].label =  "Price Item"
+			local searches, planNote = self:BuildPriceSearches(query)
+			self.lastQueries[row_idx] = searches[1].query
+			local priceButton = context.controls["priceButton"..context.row_idx]
+			self.tradeQueryRequests:SearchAll(self.pbRealm, self.pbLeague, searches, function(items, found, errMsg)
+				priceButton.label = "Price Item"
+				local summary = formatSearchSummary(searches, found)
+				if not items[1] then
+					self:SetNotice(context.controls.pbNotice, colorCodes.NEGATIVE .. (errMsg or "No Matching Results Found"))
+					self:AppendNotice(context.controls.pbNotice, summary)
+					return
+				end
+				local selectedSlot = getSelectedSlot()
+				local itemsSafe = self:FilterToSafeItems(items, selectedSlot and selectedSlot.slotName)
+				self.resultTbl[context.row_idx] = self:ApplyAugmentBehaviour(itemsSafe, context.slotTbl.slotName)
+				self:UpdateControlsWithItems(context.row_idx)
+				self:AppendNotice(context.controls.pbNotice, summary)
+				self:AppendNotice(context.controls.pbNotice, planNote)
+				self:AppendNotice(context.controls.pbNotice, errMsg and colorCodes.NEGATIVE .. errMsg)
+			end, {
+				onSearch = function(index)
+					priceButton.label = #searches > 1 and s_format("Searching %d/%d...", index, #searches) or "Searching..."
 				end,
-				{
-					callbackQueryId = function(queryId)
-						local url = self.tradeQueryRequests:buildUrl(self.hostName .. "trade2/search", self.pbRealm, self.pbLeague, queryId)
-						controls["uri"..context.row_idx]:SetText(url, true)
-					end
-				}
-			)
+				callbackQueryId = function(queryId)
+					local url = self.tradeQueryRequests:buildUrl(self.hostName .. "trade2/search", self.pbRealm, self.pbLeague, queryId)
+					controls["uri"..context.row_idx]:SetText(url, true)
+				end,
+			})
 		end
-		self.tradeQueryGenerator:RequestQuery(activeSlot, { slotTbl = slotTbl, controls = controls, row_idx = row_idx }, self.statSortSelectionList, requestQueryHandler)
+		local context = {
+			slotTbl = slotTbl,
+			controls = controls,
+			row_idx = row_idx,
+			-- lets Query Options show which searches a max price turns into
+			pricePlan = function(maxExalted) return self:GetExactPricePlan(maxExalted) end,
+		}
+		self.tradeQueryGenerator:RequestQuery(activeSlot, context, self.statSortSelectionList, requestQueryHandler)
 	end)
 	controls["bestButton"..row_idx].shown = function() return not self.resultTbl[row_idx] end
 	controls["bestButton"..row_idx].enabled = function() return self.pbLeague end

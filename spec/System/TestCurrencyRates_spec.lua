@@ -90,4 +90,42 @@ describe("CurrencyRates", function()
 			assert.is_nil(result.Standard)
 		end)
 	end)
+
+	describe("SplitBudget", function()
+		-- divines per unit: 50 exalted per divine, chaos 2.5 ex, alch 1 ex, regal 0.6 ex, chance 4 ex
+		local rates = { divine = 1, exalted = 0.02, chaos = 0.05, alch = 0.02, regal = 0.012, chance = 0.08 }
+
+		it("gives every listing currency its own maximum", function()
+			local plan = currencyRates.SplitBudget(rates, 5)
+
+			assert.are.same({
+				{ currency = "exalted", max = 5 },
+				{ currency = "chaos", max = 2 },
+				{ currency = "chance", max = 1 },
+				{ currency = "alch", max = 5 },
+				{ currency = "regal", max = 8 },
+			}, plan)
+		end)
+
+		it("includes divine from 0.9 divine, in tenths", function()
+			local plan = currencyRates.SplitBudget(rates, 45)
+
+			assert.are.same({ currency = "divine", max = 1 }, plan[2])
+			assert.are.same({ currency = "divine", max = 1.3 }, currencyRates.SplitBudget(rates, 64)[2])
+		end)
+
+		it("explains when there is nothing to split by", function()
+			local plan, reason = currencyRates.SplitBudget({ divine = 1 }, 5)
+
+			assert.is_nil(plan)
+			assert.are.equal("no exalted rate", reason)
+		end)
+
+		it("formats a plan for display", function()
+			assert.are.equal("5 exalted, 1.3 divine", currencyRates.FormatPlan({
+				{ currency = "exalted", max = 5 },
+				{ currency = "divine", max = 1.3 },
+			}))
+		end)
+	end)
 end)
