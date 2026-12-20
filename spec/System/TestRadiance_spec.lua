@@ -5,7 +5,7 @@ describe("TestRadiance", function()
 
 	local function buildRadiance(supports, customMods)
 		newBuild()
-		build.skillsTab:PasteSocketGroup("Radiance 12/0  1\n" .. (supports or ""))
+		build.skillsTab:PasteSocketGroup("skillId:RadiancePlayer Radiance 12/0  1\n" .. (supports or ""))
 		build.configTab.input.enemyFireResist = 0
 		build.configTab.input.customMods = customMods or ""
 		build.configTab:BuildModList()
