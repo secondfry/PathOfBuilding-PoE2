@@ -8155,8 +8155,6 @@ c["Chosen Skill has 100% increased Runic Ward Cost Efficiency and no Reservation
 c["Cold Damage also Contributes to Bleeding Magnitude"]={{[1]={flags=0,keywordFlags=0,name="ColdCanBleed",type="FLAG",value=true}},nil}
 c["Cold Damage from Hits Contributes to Flammability and Ignite Magnitudes instead of Chill Magnitude or Freeze Buildup"]={{[1]={flags=0,keywordFlags=0,name="ColdCanIgnite",type="FLAG",value=true},[2]={flags=0,keywordFlags=0,name="ColdCannotChill",type="FLAG",value=true},[3]={flags=0,keywordFlags=0,name="ColdCannotFreeze",type="FLAG",value=true}},nil}
 c["Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes"]={{[1]={flags=0,keywordFlags=0,name="ColdCanIgnite",type="FLAG",value=true}},nil}
-c["Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade"]={nil,"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade "}
-c["Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength"]={nil,"Cold Damage from Hits also Contributes to Flammability and Ignite Magnitudes Hits from your Sand Disks inflict 1 Wind Blade 15% increased Strength "}
 c["Cold Damage from Hits also Contributes to Poison Magnitude"]={nil,"Cold Damage from Hits also Contributes to Poison Magnitude "}
 c["Cold Exposure you inflict lowers Total Cold Resistance by an extra 25%"]={{[1]={flags=0,keywordFlags=0,name="ExtraColdExposure",type="BASE",value=25}},nil}
 c["Cold Resistance is unaffected by Area Penalties"]={nil,"Cold Resistance is unaffected by Area Penalties "}
@@ -10003,9 +10001,9 @@ c["Hits Ignore enemy Cold Resistance"]={{[1]={flags=0,keywordFlags=0,name="Ignor
 c["Hits Ignore enemy Lightning Resistance"]={{[1]={flags=0,keywordFlags=0,name="IgnoreLightningResistance",type="FLAG",value=true}},nil}
 c["Hits Impale Frozen Enemies 5 times"]={nil,"Hits Impale Frozen Enemies 5 times "}
 c["Hits Inflict Corrupted Blood equal to 15% of Damage"]={nil,"Hits Inflict Corrupted Blood equal to 15% of Damage "}
-end)();(function()
 c["Hits Inflict Corrupted Blood equal to 25% of Damage"]={nil,"Hits Inflict Corrupted Blood equal to 25% of Damage "}
 c["Hits against you Break Armour equal to 50% of Physical Damage"]={nil,"Break Armour equal to 50% of Physical Damage "}
+end)();(function()
 c["Hits against you Break Armour equal to 60% of Physical Damage"]={nil,"Break Armour equal to 60% of Physical Damage "}
 c["Hits against you have 12% reduced Critical Damage Bonus"]={{[1]={flags=0,keywordFlags=0,name="EnemyModifier",type="LIST",value={mod={flags=4,keywordFlags=0,name="CritMultiplier",type="INC",value=-12}}}},nil}
 c["Hits against you have 15% reduced Critical Damage Bonus"]={{[1]={flags=0,keywordFlags=0,name="EnemyModifier",type="LIST",value={mod={flags=4,keywordFlags=0,name="CritMultiplier",type="INC",value=-15}}}},nil}
@@ -10165,7 +10163,6 @@ c["Increases and Reductions to  Cold and Fire Damage in Radius are transformed t
 c["Increases and Reductions to  Cold and Lightning Damage in Radius are transformed to apply to Fire Damage"]={nil,"Increases and Reductions to  Cold and Lightning Damage in Radius are transformed to apply to Fire Damage "}
 c["Increases and Reductions to  Fire and Lightning Damage in Radius are transformed to apply to Cold Damage"]={nil,"Increases and Reductions to  Fire and Lightning Damage in Radius are transformed to apply to Cold Damage "}
 c["Increases and Reductions to Companion Damage also apply to you"]={{[1]={flags=0,keywordFlags=0,name="CompanionDamageAppliesToPlayer",type="FLAG",value=true}},nil}
-c["Increases and Reductions to Light Radius also"]={nil,"Increases and Reductions to Light Radius also "}
 c["Increases and Reductions to Light Radius also apply to Area of Effect at 38% of their value"]={{[1]={flags=0,keywordFlags=0,name="LightRadiusAppliesToAreaOfEffect",type="BASE",value=38}},nil}
 c["Increases and Reductions to Light Radius also apply to Ignite Magnitude"]={{[1]={flags=0,keywordFlags=0,name="LightRadiusAppliesToIgniteMagnitude",type="BASE",value=100}},nil}
 c["Increases and Reductions to Mana Regeneration Rate also"]={nil,"Increases and Reductions to Mana Regeneration Rate also "}
@@ -12379,8 +12376,6 @@ c["Zealot's Oath during Effect"]={{[1]={[1]={type="Condition",var="UsingFlask"},
 c["additional Elemental Infusion of the same type"]={nil,"additional Elemental Infusion of the same type "}
 c["additional Rune-only sockets:"]={{},nil}
 c["also Leech the same amount of Life"]={nil,"also Leech the same amount of Life "}
-c["apply to Ignite Magnitude"]={nil,"apply to Ignite Magnitude "}
-c["apply to Ignite Magnitude Enemies in your Presence are Ignited as though dealt 100 Base Fire Damage"]={nil,"apply to Ignite Magnitude Enemies in your Presence are Ignited as though dealt 100 Base Fire Damage "}
 c["apply to amount of Mana Recovered by Flasks"]={nil,"apply to amount of Mana Recovered by Flasks "}
 c["as being boosted by Chilled Ground"]={nil,"as being boosted by Chilled Ground "}
 c["as being boosted by Chilled Ground Wind Skills which can be boosted by Elemental Ground Surfaces count"]={nil,"as being boosted by Chilled Ground Wind Skills which can be boosted by Elemental Ground Surfaces count "}
