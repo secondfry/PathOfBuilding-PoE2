@@ -51,6 +51,37 @@ describe("TestAttacks", function()
 		assert.are.equals(build.calcsTab.mainOutput.CritChance, 5 * build.calcsTab.mainOutput.HitChance / 100)
 	end)
 
+	it("local weapon penetration lowers the enemy's resistance to that weapon's hits", function()
+		local function coldAndLightningEffMult(penLines)
+			newBuild()
+			build.itemsTab:CreateDisplayItemFromRaw([[
+				Rarity: Rare
+				Test Bow
+				Shortbow
+				Adds 10 to 20 Cold Damage
+				Adds 1 to 30 Lightning Damage
+			]] .. penLines)
+			build.itemsTab:AddDisplayItem()
+			build.configTab.input.enemyColdResist = 40
+			build.configTab.input.enemyLightningResist = 40
+			build.configTab:BuildModList()
+			runCallback("OnFrame")
+			local mainHand = build.calcsTab.mainOutput.MainHand
+			return mainHand.ColdEffMult, mainHand.LightningEffMult
+		end
+
+		local baseCold, baseLightning = coldAndLightningEffMult("")
+		assert.are.equals(0.6, baseCold)
+		assert.are.equals(0.6, baseLightning)
+
+		local cold, lightning = coldAndLightningEffMult([[
+			Hits with this Weapon Penetrate 25% Cold Resistance
+			Hits with this Weapon Penetrate 20% Lightning Resistance
+		]])
+		assert.are.equals(0.85, cold)
+		assert.are.equals(0.8, lightning)
+	end)
+
 	it("adds attack damage of any type equal to a percentage of maximum life", function()
 		build.itemsTab:CreateDisplayItemFromRaw([[
 			Rarity: Rare
