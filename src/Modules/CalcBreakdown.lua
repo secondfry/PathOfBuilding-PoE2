@@ -121,7 +121,7 @@ return function(modDB, output, actor)
 		local resistLabel = resistForm
 		minPen = minPen or 0
 		local calcPenResist = function(resist)
-			return resist > minPen and m_max(resist - pen, minPen) or resist
+			return calcLib.penetratedResist(resist, minPen, pen)
 		end
 		effectiveResist = effectiveResist or calcPenResist(resist)
 
@@ -137,7 +137,7 @@ return function(modDB, output, actor)
 			t_insert(out, s_format("%g%% ^8(non-inverted hit after penetration)", normalHitResist))
 			t_insert(out, s_format("%g%% ^8(inverted hit after penetration)", invertedHitResist))
 			t_insert(out, s_format("= %g%% ^8(weighted average from %.0f%% inversion chance)", effectiveResist, invertChance * 100))
-		elseif pen ~= 0 or not useRes then
+		elseif pen ~= 0 or not useRes or effectiveResist ~= resist then
 			t_insert(out, "Effective resistance:")
 			t_insert(out, s_format("%d%% ^8(resistance)", resist))
 			if pen < 0 then
@@ -150,6 +150,8 @@ return function(modDB, output, actor)
 			if not useRes then
 				t_insert(out, s_format("x %d%% ^8(resistance ignored)", 0))
 				t_insert(out, s_format("= %d%%", (0)))
+			elseif effectiveResist ~= calcPenResist(resist) then
+				t_insert(out, s_format("= %d%% ^8(non-negative resistance ignored)", effectiveResist))
 			elseif resist <= minPen then
 				t_insert(out, s_format("= %d%% ^8(penetration cannot lower resistance at or below %d%%)", resist, minPen))
 			elseif (resist - pen) < minPen then

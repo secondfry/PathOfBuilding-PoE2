@@ -56,6 +56,11 @@ function calcLib.val(modStore, name, cfg)
 	end
 end
 
+-- Resistance a hit treats the target as having after penetration, which cannot lower it past minPen
+function calcLib.penetratedResist(resist, minPen, pen)
+	return resist > minPen and math.max(resist - pen, minPen) or resist
+end
+
 -- Validate the level of the given gem
 function calcLib.validateGemLevel(gemInstance)
 	local grantedEffect = gemInstance.grantedEffect or gemInstance.gemData.grantedEffect
