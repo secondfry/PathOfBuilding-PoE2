@@ -151,7 +151,7 @@ return function(modDB, output, actor)
 				t_insert(out, s_format("x %d%% ^8(resistance ignored)", 0))
 				t_insert(out, s_format("= %d%%", (0)))
 			elseif resist <= minPen then
-				t_insert(out, s_format("= %d%% ^8(negative resistance unaffected by penetration)", resist))
+				t_insert(out, s_format("= %d%% ^8(penetration cannot lower resistance at or below %d%%)", resist, minPen))
 			elseif (resist - pen) < minPen then
 				t_insert(out, s_format("= %d%% ^8(penetration cannot bring resistances below %d%%)", m_max(resist - pen, minPen), minPen))
 			else
