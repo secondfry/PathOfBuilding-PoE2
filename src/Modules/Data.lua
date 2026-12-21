@@ -303,6 +303,7 @@ data.misc = { -- magic numbers
 	SuppressionChanceCap = 100,
 	SuppressionEffect = 50,
 	DeflectEffect = data.gameConstants["BasePercentDamageDeflected"],
+	ExposureBase = 30, -- Exposure without a stated magnitude lowers elemental resistances by this much since 1.0.0
 	AvoidChanceCap = 75,
 	AccuracyFalloffStart = 20,
 	AccuracyFalloffEnd = 90,
