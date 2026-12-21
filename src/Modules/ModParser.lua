@@ -2251,6 +2251,15 @@ local function flag(name, ...)
 	return mod(name, "FLAG", true, ...)
 end
 
+-- The enemy's "Exposed to ..." Configuration options apply the Exposure these mods make available
+local function exposureOnHit(...)
+	local mods = { }
+	for _, element in ipairs({ ... }) do
+		t_insert(mods, mod(element.."ExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }))
+	end
+	return mods
+end
+
 local gems = {}
 for id in pairs(data.gems) do
     table.insert(gems, id)
@@ -4683,25 +4692,12 @@ local specialModList = {
 		mod("AbyssalWastingAlsoGrants", "LIST", { mod = mod("AvoidElementalAilments", "BASE", 100), unscalable = true, }),
 	},
 	["hits against you have no critical damage bonus while on consecrated ground"] = {mod("ReduceCritExtraDamage", "BASE", 100, { type = "Condition", var = "OnConsecratedGround" })},
-	["socketed skills apply fire, cold and lightning exposure on hit"] = {
-		mod("FireExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-		mod("ColdExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-		mod("LightningExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-	},
-	["inflict fire, cold, and lightning exposure on hit"] = {
-		mod("FireExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-		mod("ColdExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-		mod("LightningExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-	},
-	["inflict fire exposure on hit"] = {
-		mod("FireExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-	},
-	["inflict cold exposure on hit"] = {
-		mod("ColdExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-	},
-	["inflict lightning exposure on hit"] = {
-		mod("LightningExposureChance", "BASE", 100, { type = "Condition", var = "Effective" }),
-	},
+	["socketed skills apply fire, cold and lightning exposure on hit"] = exposureOnHit("Fire", "Cold", "Lightning"),
+	["inflict fire, cold, and lightning exposure on hit"] = exposureOnHit("Fire", "Cold", "Lightning"),
+	["inflict elemental exposure on hit"] = exposureOnHit("Fire", "Cold", "Lightning"),
+	["inflict fire exposure on hit"] = exposureOnHit("Fire"),
+	["inflict cold exposure on hit"] = exposureOnHit("Cold"),
+	["inflict lightning exposure on hit"] = exposureOnHit("Lightning"),
 	["nearby enemies have fire exposure"] = {
 		mod("EnemyModifier", "LIST", { mod = mod("FireExposure", "BASE", 20) }, { type = "Condition", var = "Effective" }),
 	},
@@ -6524,6 +6520,17 @@ local specialModList = {
 			end
 			return modList
 		end
+	end,
+	["(.+) while you have an? (%a+) and an? (%a+) socketed in your tree"] = function(_, effect, first, second)
+		local effectMods, extra = modLib.parseMod(effect)
+		if not effectMods or extra then
+			return nil, extra or effect
+		end
+		for _, effectMod in ipairs(effectMods) do
+			t_insert(effectMod, { type = "Condition", var = "Have"..firstToUpper(first).."InTree" })
+			t_insert(effectMod, { type = "Condition", var = "Have"..firstToUpper(second).."InTree" })
+		end
+		return effectMods
 	end,
 	["grants wildwood empowerment bonuses based on your charms"] = {
 		flag("WildwoodEmpowermentsFromCharms")

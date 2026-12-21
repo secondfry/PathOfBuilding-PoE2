@@ -1518,6 +1518,7 @@ function calcs.initEnv(build, mode, override, specEnv)
 
 			local addSourceSlotNum = false
 			if slot.nodeId and item and item.type == "Jewel" then
+				env.itemModDB.conditions["Have"..item.baseName:gsub(" ", "").."InTree"] = true
 				if node and node.containJewelSocket then
 					addSourceSlotNum = true
 					local inc = node.modList:Sum("INC", nil, "SocketedJewelEffect")
